@@ -383,6 +383,13 @@ func syncNote(resp *apiv1.SyncAccountResponse) string {
 				"guesses at all.", n))
 	}
 
+	if n := resp.GetPositionsTypeMismatched(); n > 0 {
+		parts = append(parts, fmt.Sprintf(
+			"%d position(s) landed on an asset the catalogue holds under ANOTHER type than the "+
+				"source declared. The holdings are written and the asset kept its type; the "+
+				"server log names both types. Correcting one is an admin UpdateAsset, never a sync.", n))
+	}
+
 	if n := resp.GetAccountsCreated(); n > 0 {
 		parts = append(parts, fmt.Sprintf(
 			"%d account(s) were created: a broker credential reaches several brokerage accounts "+
