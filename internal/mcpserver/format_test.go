@@ -357,7 +357,8 @@ func TestSyncNote_ZeroSkipsAreSpoken(t *testing.T) {
 			t.Errorf("sync note must contain %q, got: %s", want, note)
 		}
 	}
-	if strings.Contains(note, "GUESSED") || strings.Contains(note, "account(s) were created") {
+	if strings.Contains(note, "GUESSED") || strings.Contains(note, "account(s) were created") ||
+		strings.Contains(note, "ANOTHER type") {
 		t.Errorf("clauses for absent counts must stay silent, got: %s", note)
 	}
 }
@@ -368,11 +369,12 @@ func TestSyncNote_ZeroSkipsAreSpoken(t *testing.T) {
 // owned, so the sync may not zero it.
 func TestSyncNote_SkipHoldsBackRemoval(t *testing.T) {
 	note := syncNote(&apiv1.SyncAccountResponse{
-		HoldingsUpserted:      21,
-		PositionsSkipped:      2,
-		AssetsDefaultedMarket: 7,
-		AccountsCreated:       2,
-		Errors:                []string{"tinvest: instrument not in catalogue"},
+		HoldingsUpserted:        21,
+		PositionsSkipped:        2,
+		AssetsDefaultedMarket:   7,
+		AccountsCreated:         2,
+		PositionsTypeMismatched: 3,
+		Errors:                  []string{"tinvest: instrument not in catalogue"},
 	})
 
 	for _, want := range []string{
@@ -382,6 +384,8 @@ func TestSyncNote_SkipHoldsBackRemoval(t *testing.T) {
 		"holds nothing back",
 		"2 account(s) were created",
 		"never merged",
+		"3 position(s) landed on an asset the catalogue holds under ANOTHER type",
+		"admin UpdateAsset",
 		"1 per-item error(s)",
 	} {
 		if !strings.Contains(note, want) {
