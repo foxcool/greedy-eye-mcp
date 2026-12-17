@@ -16,7 +16,9 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
 		mcp.NewTool("eye_list_portfolios",
 			readOnlyTool(),
-			mcp.WithDescription("List portfolios, optionally filtered by user."),
+			mcp.WithDescription("List portfolios, optionally filtered by user. "+
+				"A portfolio with `excluded_from_totals: true` is a paper or model portfolio: it is kept "+
+				"out of every total that crosses portfolios. Report `totals_note`, which names them."),
 			mcp.WithString("user_id", mcp.Description("Filter by owner user ID.")),
 			mcp.WithNumber("page_size", mcp.Description("Max results per page."), mcp.Min(0)),
 			mcp.WithString("page_token", mcp.Description("Pagination token.")),
@@ -31,14 +33,18 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return resultProto(resp.Msg)
+			return resultProtoWith(resp.Msg, map[string]any{
+				"totals_note": flaggedPortfoliosNote(resp.Msg.GetPortfolios()...),
+			})
 		},
 	)
 
 	s.AddTool(
 		mcp.NewTool("eye_get_portfolio",
 			readOnlyTool(),
-			mcp.WithDescription("Get a single portfolio by its ID."),
+			mcp.WithDescription("Get a single portfolio by its ID. "+
+				"`excluded_from_totals: true` marks a paper or model portfolio, kept out of every total "+
+				"that crosses portfolios; `totals_note` says so in words."),
 			mcp.WithString("id", mcp.Required(), mcp.Description("Portfolio UUID.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -50,7 +56,9 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return resultProto(resp.Msg)
+			return resultProtoWith(resp.Msg, map[string]any{
+				"totals_note": flaggedPortfoliosNote(resp.Msg),
+			})
 		},
 	)
 
@@ -91,7 +99,10 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
 		mcp.NewTool("eye_list_holdings",
 			readOnlyTool(),
-			mcp.WithDescription("List holdings, optionally filtered by portfolio, account, or asset."),
+			mcp.WithDescription("List holdings, optionally filtered by portfolio, account, or asset. "+
+				"Without portfolio_id the listing crosses portfolios, so it leaves out holdings of "+
+				"portfolios flagged excluded_from_totals (paper or model money); `holdings_note` says how "+
+				"many and where — report it. With portfolio_id the portfolio is listed in full, flagged or not."),
 			mcp.WithString("portfolio_id", mcp.Description("Filter by portfolio UUID.")),
 			mcp.WithString("account_id", mcp.Description("Filter by account UUID.")),
 			mcp.WithString("asset_id", mcp.Description("Filter by asset UUID.")),
@@ -106,11 +117,18 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 				PageSize:    optInt32(req.GetInt("page_size", 0)),
 				PageToken:   optString(req.GetString("page_token", "")),
 			}
+			// See totals.go: a read that crosses portfolios leaves flagged ones out.
+			in.OmitExcludedFromTotals = in.PortfolioId == nil
 			resp, err := c.Portfolio.ListHoldings(ctx, connect.NewRequest(in))
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return resultProto(resp.Msg)
+			if !in.OmitExcludedFromTotals {
+				return resultProto(resp.Msg)
+			}
+			return resultProtoWith(resp.Msg, map[string]any{
+				"holdings_note": omittedHoldingsNote(ctx, c.Portfolio, in),
+			})
 		},
 	)
 
