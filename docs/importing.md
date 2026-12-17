@@ -96,6 +96,12 @@ duplicates come back as SKIP.
 ### 6. Verify
 
 - `eye_list_holdings` with `account_id` — confirm the positions landed;
+- `eye_list_ledger` with `account_id` (optionally `asset_id`,
+  `executed_from` / `executed_to`) — if transactions were imported, read the
+  events back with their legs and match them to the export: committed ones
+  carry `source=llm_import` and the `import_id`. Leg amounts in `events` are
+  raw integers scaled by `decimals`; `events_human` gives them in asset
+  units. Page with `page_token` while `next_page_token` is non-empty;
 - `eye_calculate_portfolio_value` — sanity-check the total against the
   export's own total, if it has one. Assets without a price feed (pension
   funds, structured products) contribute nothing to the total until a price

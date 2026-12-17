@@ -97,6 +97,8 @@ Read-only by default. Names are namespaced with `eye_`.
 - `eye_get_heatmap` (portfolio treemap: value-sized, change-%-colored nodes)
 - `eye_get_account_health` (per account and price source: whether it produces
   anything and if not, why; restated in a `health_note`)
+- `eye_list_ledger` (an account's ledger events with their legs, oldest first;
+  filter by asset and `executed_at` range; adds leg amounts in asset units)
 
 Both valuation tools cover **priced holdings only**: a position with no usable
 quote stays out of the total and draws no tile. They report what is missing in
