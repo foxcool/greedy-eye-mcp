@@ -102,7 +102,7 @@ func ledgerExtras(resp *apiv1.ListLedgerResponse) map[string]any {
 		events = append(events, map[string]any{
 			"id":          e.GetId(),
 			"kind":        enumShort(e.GetKind().String(), "LEDGER_EVENT_KIND_"),
-			"executed_at": e.GetExecutedAt().AsTime().UTC().Format(time.RFC3339),
+			"executed_at": e.GetExecutedAt().AsTime().UTC().Format(time.RFC3339Nano),
 			"legs":        legs,
 		})
 	}

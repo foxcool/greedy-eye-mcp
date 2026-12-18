@@ -88,6 +88,23 @@ func TestLedgerExtras_LegsInAssetUnits(t *testing.T) {
 	}
 }
 
+// TestLedgerExtras_SubSecondExecutedAt: a sub-second executed_at survives in
+// events_human, so two events matched against an export do not appear to share
+// a time.
+func TestLedgerExtras_SubSecondExecutedAt(t *testing.T) {
+	resp := &apiv1.ListLedgerResponse{
+		Events: []*apiv1.LedgerEvent{{
+			Id: "e1", Kind: apiv1.LedgerEventKind_LEDGER_EVENT_KIND_DEPOSIT,
+			ExecutedAt: timestamppb.New(time.Date(2026, 1, 2, 8, 0, 0, 123000000, time.UTC)),
+		}},
+	}
+	extras := ledgerExtras(resp)
+	ev := extras["events_human"].([]map[string]any)[0]
+	if ev["executed_at"] != "2026-01-02T08:00:00.123Z" {
+		t.Errorf("executed_at = %v, want 2026-01-02T08:00:00.123Z", ev["executed_at"])
+	}
+}
+
 // TestListLedgerIsReadOnly: the ledger is readable without mutations and,
 // being a read, takes no dry_run.
 func TestListLedgerIsReadOnly(t *testing.T) {
