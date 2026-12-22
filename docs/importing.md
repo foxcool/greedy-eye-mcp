@@ -99,6 +99,10 @@ counter, USDT out fee. Without `external_ref` an event is a duplicate when
 kind, time and every leg match, so re-importing the same export is safe:
 duplicates come back as SKIP.
 
+A single withdrawal that is spending is easier to record with
+`eye_import_outflow`, which stores its category in the same write; see
+[expenses.md](expenses.md).
+
 ### 6. Verify
 
 - `eye_list_holdings` with `account_id` — confirm the positions landed;

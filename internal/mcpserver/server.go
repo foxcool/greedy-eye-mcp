@@ -45,17 +45,20 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	registerMarketDataTools(s, clients)
 	registerPortfolioTools(s, clients)
 	registerLedgerTools(s, clients)
+	registerExpenseTools(s, clients)
 	registerAutomationTools(s, clients)
 	registerAnalyticsTools(s, clients)
 
-	// Mutating tools are opt-in: they write accounts, assets, holdings, and
-	// transaction history, and they repair catalogue identity. Everything that
-	// can destroy or hide existing data — the imports and all three triage
-	// tools — defaults to dry_run=true and commits only on an explicit
-	// dry_run=false after the plan is confirmed.
+	// Mutating tools are opt-in: they write accounts, assets, holdings,
+	// transaction history and expense classifications, and they repair catalogue
+	// identity. Everything that can destroy or hide existing data — the imports,
+	// the triage tools and the classification of outflows — defaults to
+	// dry_run=true and commits only on an explicit dry_run=false after the plan
+	// is confirmed.
 	if cfg.EnableMutations {
 		registerMutatingTools(s, clients)
 		registerTriageTools(s, clients)
+		registerExpenseWriteTools(s, clients)
 		registerFetchExternalPrices(s, clients)
 		registerSyncAccount(s, clients)
 	}

@@ -72,7 +72,7 @@ All configuration is via environment variables:
 | `GREEDY_EYE_AUTH_TOKEN`   | _(empty)_                | psina personal access token, sent as `Authorization: Bearer`. Required behind psina ForwardAuth; empty for direct-to-eye dev. |
 | `BACKEND_PROTOCOL`        | `connect`                | `connect` or `grpc`.                                   |
 | `REQUEST_TIMEOUT`         | `30s`                    | Per-call timeout to the backend.                       |
-| `ENABLE_MUTATIONS`        | `false`                  | Gate for write tools (manual accounts, batch import, asset triage). |
+| `ENABLE_MUTATIONS`        | `false`                  | Gate for write tools (manual accounts, batch import, asset triage, outflow classification). |
 
 ### Minting an auth token
 
@@ -94,11 +94,18 @@ Read-only by default. Names are namespaced with `eye_`.
 - `eye_list_portfolios`, `eye_get_portfolio`, `eye_list_accounts`, `eye_list_holdings`
 - `eye_calculate_portfolio_value` (adds a human-readable total and a `coverage_note`)
 - `eye_list_rules`, `eye_get_rule`, `eye_simulate_rule` (dry-run only)
-- `eye_get_heatmap` (portfolio treemap: value-sized, change-%-colored nodes)
+- `eye_get_heatmap` (portfolio treemap: value-sized, change-%-colored nodes;
+  linked assets share one leaf that lists them in `members`, `split_rows=true`
+  draws them apart)
 - `eye_get_account_health` (per account and price source: whether it produces
   anything and if not, why; restated in a `health_note`)
 - `eye_list_ledger` (an account's ledger events with their legs, oldest first;
-  filter by asset and `executed_at` range; adds leg amounts in asset units)
+  filter by asset and `executed_at` range; adds leg amounts in asset units; an
+  outflow carries its `expense_kind`, `category_id` and `counterparty`)
+- `eye_list_unclassified_outflows` (transfers out nobody has classified yet, with
+  account, asset, amount, counterparty and transaction hash; filter by account
+  and `executed_at` range)
+- `eye_list_expense_categories` (the two-level category tree)
 
 Both valuation tools cover **priced holdings only**: a position with no usable
 quote stays out of the total and draws no tile. They report what is missing in
@@ -134,20 +141,34 @@ rather than only reading one. All four plan under `dry_run=true` by default:
 - `eye_unbind_asset_ref` — detach a contract bound to an asset it is not. The
   repair for a counterfeit that merged into a real ticker and inherited its
   price. Frees the contract; the total only changes after `eye_sync_account`.
+  A coin id (`coingecko`, `cmc`) is marked released instead of erased, and the
+  backend's seed does not assign that asset an id from that source again.
 - `eye_set_asset_verdict` — set the identity verdict by hand. Terminal against
   rescoring; `scam` and `impersonation` take every holding of the asset out of
   every total.
 - `eye_delete_holding` — drop one row. Says so when the row came from sync and
   the next sync will write it back.
 - `eye_merge_assets` — fold a duplicate catalogue row into the asset it
-  duplicates: holdings, ledger legs, prices, refs, flags and rules move, the
-  duplicate is deleted. Irreversible once committed; the backend refuses when
-  the two are different instruments or their positions collide.
+  duplicates: holdings, ledger legs, prices, refs, flags, rules and asset links
+  move (`members_repointed`, `links_dropped`), the duplicate is deleted.
+  Irreversible once committed; the backend refuses when the two are different
+  instruments, their positions collide, or the merge would chain asset links or
+  put linked assets under a scam or impersonation verdict.
 
 Unbinding and a verdict are deliberately separate actions. A verdict subtracts
 the whole asset everywhere; unbinding says one contract is not that asset and
 leaves the genuine one alone. Offering them as one control would either hide
 real money or leave counterfeit money counted.
+
+The gate also adds the **outflow classification** tools, which record what the
+owner says a transfer out of their accounts was. All three plan under
+`dry_run=true` by default; the flow is in [docs/expenses.md](docs/expenses.md):
+
+- `eye_classify_outflows` — mark outflows as spending under a category, a
+  one-off spend, a transfer to an own account, or a duplicate.
+- `eye_create_expense_category` — add a category or a subcategory.
+- `eye_import_outflow` — record by hand, on a manual account, a withdrawal no
+  sync can see.
 
 Money-moving operations (`ExecuteRule`, trading, withdrawals) are intentionally
 not exposed. See `AGENTS.md`.

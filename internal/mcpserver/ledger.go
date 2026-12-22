@@ -30,7 +30,11 @@ func registerLedgerTools(s *server.MCPServer, c *backend.Clients) {
 				"first: trades, transfers, deposits, withdrawals, income, fees and opening balances, "+
 				"whether imported (source=llm_import, with its import_id) or written by a sync. Use it to "+
 				"read back what eye_import_transactions committed. A leg names its asset by asset_id, "+
-				"its direction as seen by this account and its role. Report `page_note`: a page is not "+
+				"its direction as seen by this account and its role. In `events`, an outflow somebody classified "+
+				"has expense_kind (SPEND, ONE_OFF, OWN_TRANSFER, DUPLICATE) and, for the first two, category_id "+
+				"(eye_list_expense_categories names it); no expense_kind means nobody classified it, not that "+
+				"it was spending: eye_list_unclassified_outflows says which events still need an answer. counterparty is the other side's address of a "+
+				"one-way wallet transfer, absent when the source named none. Report `page_note`: a page is not "+
 				"the whole ledger while `next_page_token` is non-empty. Read-only."),
 			mcp.WithString("account_id", mcp.Required(), mcp.Description("Account UUID.")),
 			mcp.WithString("asset_id", mcp.Description(
