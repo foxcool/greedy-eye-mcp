@@ -18,6 +18,7 @@ type Clients struct {
 	Portfolio  apiv1connect.PortfolioServiceClient
 	Automation apiv1connect.AutomationServiceClient
 	Analytics  apiv1connect.AnalyticsServiceClient
+	Settings   apiv1connect.SettingsServiceClient
 }
 
 // New builds the backend clients according to the configured protocol.
@@ -34,6 +35,7 @@ func New(cfg config.Config) *Clients {
 		Portfolio:  apiv1connect.NewPortfolioServiceClient(httpClient, base, opts...),
 		Automation: apiv1connect.NewAutomationServiceClient(httpClient, base, opts...),
 		Analytics:  apiv1connect.NewAnalyticsServiceClient(httpClient, base, opts...),
+		Settings:   apiv1connect.NewSettingsServiceClient(httpClient, base, opts...),
 	}
 }
 

@@ -1,7 +1,8 @@
-# Classifying outflows (guide for LLM clients)
+# Spending: classifying outflows, the report and the burn (guide for LLM clients)
 
 How to find out, together with the user, what the transfers out of their
-accounts were. An outflow is a ledger event where assets left an account and
+accounts were, and how to report what they spend without overstating what is
+known. An outflow is a ledger event where assets left an account and
 none came back. **Unclassified outflows count towards burn**, so one left
 unsorted makes spending look higher than it is.
 
@@ -16,7 +17,7 @@ Reading needs no flag. Writing requires the server to run with
 2. **Never write silently.** Every write is two calls: `dry_run=true` (the
    default) → show the plan → explicit confirmation → the same call with
    `dry_run=false`.
-3. **An outflow in the list is not proof of spending.** Two kinds of own money
+3. **An outflow in the list is not proof of spending.** Three kinds of own money
    look the same as spending:
    - *Exchange deposits.* The backend does not know the deposit addresses of the
      user's exchange accounts.
@@ -24,11 +25,18 @@ Reading needs no flag. Writing requires the server to run with
      comparing the counterparty with the user's addresses. A transfer recorded
      before the backend kept counterparties has none until
      `BackfillCounterparties` has run on that instance, and until then it is
-     listed. That is a backend RPC of a release after v0.34.0.
-     `counterparty_note` counts such rows on the page. `warnings` says when an
-     account could not be read, which hides its addresses too.
+     listed. That is a backend RPC (v0.35.0) an admin runs once per instance; no
+     tool here exposes it. A transfer sent to several addresses never has a
+     counterparty. `counterparty_note` counts the rows without one on the page.
+     `warnings` says when an account could not be read, which hides its addresses
+     too.
+   - *Cross-chain swaps.* This is a known flaw: such a swap is an outflow on one
+     chain and an unrelated inflow on another, and nothing links the two. A close
+     time and value do not prove that they are a pair, so ask the user.
 
-   Both are `own_transfer`, never spending.
+   None of these is spending, but the backend cannot tell: each stays in the list
+   and **counts as spending** until it is classified. Ask the user, and when they
+   confirm that it was their own money, classify it as `own_transfer`.
 4. **A page is not the whole list.** There can be well over a thousand outflows,
    mostly from old wallets, and the backend returns no total. Report `page_note`.
 
@@ -40,7 +48,8 @@ Reading needs no flag. Writing requires the server to run with
 which period and which account matter, and pass `executed_from`, `executed_to`
 and `account_id`. There is no filter by asset or counterparty. Page with
 `page_token` while `next_page_token` is non-empty; the token stays valid while
-rows are being classified.
+rows are being classified. A row takes about 600 bytes, so a full page of 1000
+fills a context window: prefer a `page_size` of 100 or fewer.
 
 Each row of `outflows_human` has:
 
@@ -78,7 +87,8 @@ failed, and which the backend turned into `own_transfer` because the address is
 the user's own. A failed item does not stop the others.
 
 Repeating a committed call changes nothing. Classifying an event again
-overwrites its classification, and it cannot be made unclassified again.
+replaces its classification; it cannot be withdrawn, so an event never becomes
+unclassified again.
 
 ### 4. Record an outflow no sync can see
 
@@ -105,6 +115,43 @@ classification: `expense_kind`, `category_id` (set for `SPEND` and `ONE_OFF`) an
 without `expense_kind` was not classified by anyone, which is also how a transfer
 to a known own address looks; `eye_list_unclassified_outflows` is what says which
 outflows still need an answer.
+
+## Reporting what was spent
+
+`eye_spending_report` sums a period by month (UTC) and category. Pass `from`
+(inclusive) and `to` (exclusive), and optionally the display currency and
+`include_excluded_portfolios`. Report `spending_note` with the total. It says:
+
+- how much is **unclassified**. That part is in the total and has its own row;
+- which outflows have **no price** near their date and so are in no value. An
+  asset that is priced at other times (`unvalued.price_gap`) means real money is
+  missing; one nothing prices (`unvalued.never_priced`) is mostly a spam token;
+- whether accounts of portfolios excluded from totals are counted.
+
+A month whose transfer history was not read looks cheap in this report, not
+incomplete. `eye_get_burn` says which months are covered.
+
+## Reporting the burn
+
+`eye_get_burn` returns the observed monthly average and the figure set by hand,
+and `source` names the one that applies. The observed one averages the
+**covered** months among the last six complete ones, without one-off spends; it
+needs at least three.
+
+- **Never quote a burn alone.** Give with it the covered months, the unclassified
+  share and the accounts in `unread`, whose spending is missing. `burn_note` has
+  all of it in words.
+- **`UNKNOWN` is an answer**, not an error and not zero. Say that the burn is
+  unknown and why. Do not work one out from the months.
+- A month that is not covered is left out of the average, and `gaps` says why.
+  Its value is incomplete.
+- A figure set by hand applies whenever it is set. If its currency has no rate,
+  the burn is `UNKNOWN`: the observed average does not stand in for it.
+
+`eye_set_manual_burn` sets that figure (`monthly_amount` with `currency`) or
+removes it (`clear=true`). The number has to come from the user. The plan shows
+the current and the new value; the old one is not kept. It needs
+`ENABLE_MUTATIONS=true` like the other write tools.
 
 ## Failure modes
 

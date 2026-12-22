@@ -46,6 +46,7 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	registerPortfolioTools(s, clients)
 	registerLedgerTools(s, clients)
 	registerExpenseTools(s, clients)
+	registerSpendingTools(s, clients)
 	registerAutomationTools(s, clients)
 	registerAnalyticsTools(s, clients)
 
@@ -59,6 +60,7 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 		registerMutatingTools(s, clients)
 		registerTriageTools(s, clients)
 		registerExpenseWriteTools(s, clients)
+		registerSpendingWriteTools(s, clients)
 		registerFetchExternalPrices(s, clients)
 		registerSyncAccount(s, clients)
 	}

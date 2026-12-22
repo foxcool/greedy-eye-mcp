@@ -17,6 +17,7 @@ var writeToolNames = []string{
 	"eye_set_asset_verdict", "eye_delete_holding", "eye_merge_assets",
 	"eye_fetch_external_prices", "eye_sync_account",
 	"eye_classify_outflows", "eye_create_expense_category", "eye_import_outflow",
+	"eye_set_manual_burn",
 }
 
 // The instructions promise dry_run=true by default and name the write tools

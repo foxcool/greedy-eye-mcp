@@ -72,7 +72,7 @@ All configuration is via environment variables:
 | `GREEDY_EYE_AUTH_TOKEN`   | _(empty)_                | psina personal access token, sent as `Authorization: Bearer`. Required behind psina ForwardAuth; empty for direct-to-eye dev. |
 | `BACKEND_PROTOCOL`        | `connect`                | `connect` or `grpc`.                                   |
 | `REQUEST_TIMEOUT`         | `30s`                    | Per-call timeout to the backend.                       |
-| `ENABLE_MUTATIONS`        | `false`                  | Gate for write tools (manual accounts, batch import, asset triage, outflow classification). |
+| `ENABLE_MUTATIONS`        | `false`                  | Gate for write tools (manual accounts, batch import, asset triage, spending). |
 
 ### Minting an auth token
 
@@ -106,6 +106,11 @@ Read-only by default. Names are namespaced with `eye_`.
   account, asset, amount, counterparty and transaction hash; filter by account
   and `executed_at` range)
 - `eye_list_expense_categories` (the two-level category tree)
+- `eye_spending_report` (spending by month and category, with the unclassified
+  part and the outflows no price covers named)
+- `eye_get_burn` (what a month costs: the observed average and the figure set by
+  hand, with the covered months, the unclassified share and the accounts whose
+  spending is not seen; `UNKNOWN` when too few months are covered)
 
 Both valuation tools cover **priced holdings only**: a position with no usable
 quote stays out of the total and draws no tile. They report what is missing in
@@ -160,8 +165,8 @@ the whole asset everywhere; unbinding says one contract is not that asset and
 leaves the genuine one alone. Offering them as one control would either hide
 real money or leave counterfeit money counted.
 
-The gate also adds the **outflow classification** tools, which record what the
-owner says a transfer out of their accounts was. All three plan under
+The gate also adds the **spending** tools, which record what the owner says a
+transfer out of their accounts was and what they spend. All four plan under
 `dry_run=true` by default; the flow is in [docs/expenses.md](docs/expenses.md):
 
 - `eye_classify_outflows` — mark outflows as spending under a category, a
@@ -169,6 +174,8 @@ owner says a transfer out of their accounts was. All three plan under
 - `eye_create_expense_category` — add a category or a subcategory.
 - `eye_import_outflow` — record by hand, on a manual account, a withdrawal no
   sync can see.
+- `eye_set_manual_burn` — set or clear the monthly spending figure chosen by
+  hand. It writes that one setting only; there is no general settings writer.
 
 Money-moving operations (`ExecuteRule`, trading, withdrawals) are intentionally
 not exposed. See `AGENTS.md`.
