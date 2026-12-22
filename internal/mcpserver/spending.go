@@ -342,8 +342,17 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 	extras := map[string]any{
 		"currency":     currency,
 		"months_human": months,
-		"burn_note":    burnNote(resp, currency),
+		"burn_note":    burnNote(resp, currency, unreadPhrase(resp.GetUnread())),
 	}
+	addBurnFigures(extras, resp)
+	addNamesNote(extras, failed)
+	return extras
+}
+
+// addBurnFigures adds the figures of a burn in currency units and cuts its
+// `unvalued` list. A figure that is absent stays absent.
+func addBurnFigures(extras map[string]any, resp *apiv1.GetBurnResponse) {
+	vd := resp.GetValueDecimals()
 	addUnvalued(extras, resp.GetUnvalued())
 	for key, value := range map[string]*string{
 		"monthly_value_human":               resp.MonthlyValue,
@@ -359,13 +368,12 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 	if resp.ObservedParValue != nil {
 		addPar(extras, "observed_", resp.GetObservedParEvents(), resp.GetObservedParValue(), vd)
 	}
-	addNamesNote(extras, failed)
-	return extras
 }
 
 // burnNote is the burn in words, always with what it rests on: a bare number
-// read out of the fields is the mistake this sentence exists to prevent.
-func burnNote(resp *apiv1.GetBurnResponse, currency string) string {
+// read out of the fields is the mistake this sentence exists to prevent. unread
+// names the accounts whose spending is not seen, empty when there are none.
+func burnNote(resp *apiv1.GetBurnResponse, currency, unread string) string {
 	vd := resp.GetValueDecimals()
 	var parts []string
 	manual := ""
@@ -412,16 +420,8 @@ func burnNote(resp *apiv1.GetBurnResponse, currency string) string {
 		parts = append(parts, "Not covered, left out of the average: "+strings.Join(uncovered, ", ")+".")
 	}
 
-	if len(resp.GetUnread()) > 0 {
-		unread := make([]string, 0, len(resp.GetUnread()))
-		for _, u := range resp.GetUnread() {
-			name := fmt.Sprintf("%q", u.GetAccountName())
-			if u.GetChain() != "" {
-				name += " on " + u.GetChain()
-			}
-			unread = append(unread, fmt.Sprintf("%s (%s)", name, u.GetReason()))
-		}
-		parts = append(parts, "Spending from these is not seen and is missing from the observed figure: "+strings.Join(unread, ", ")+".")
+	if unread != "" {
+		parts = append(parts, "Spending from these is not seen and is missing from the observed figure: "+unread+".")
 	} else {
 		parts = append(parts, "No account is known to be unread.")
 	}
@@ -433,6 +433,23 @@ func burnNote(resp *apiv1.GetBurnResponse, currency string) string {
 	}
 	parts = append(parts, portfolioModeNote(resp.GetIncludesExcludedPortfolios()))
 	return strings.Join(parts, " ")
+}
+
+// unreadPhrase names every account whose spending is not seen, with the reason.
+func unreadPhrase(unread []*apiv1.UnreadSpending) string {
+	names := make([]string, 0, len(unread))
+	for _, u := range unread {
+		names = append(names, fmt.Sprintf("%s (%s)", unreadName(u), u.GetReason()))
+	}
+	return strings.Join(names, ", ")
+}
+
+func unreadName(u *apiv1.UnreadSpending) string {
+	name := fmt.Sprintf("%q", u.GetAccountName())
+	if u.GetChain() != "" {
+		name += " on " + u.GetChain()
+	}
+	return name
 }
 
 // quoteLabel names the display currency, falling back to its id.
@@ -596,7 +613,7 @@ func setManualBurn(ctx context.Context, c *backend.Clients, next manualBurnValue
 		return out, nil
 	}
 	currency, failed := quoteLabel(ctx, c, burn.Msg.GetQuoteAssetId())
-	out["burn_note"] = burnNote(burn.Msg, currency)
+	out["burn_note"] = burnNote(burn.Msg, currency, unreadPhrase(burn.Msg.GetUnread()))
 	addNamesNote(out, failed)
 	return out, nil
 }

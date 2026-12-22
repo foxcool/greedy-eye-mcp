@@ -200,17 +200,17 @@ func TestGetBurn_NamesTheFigureThatApplies(t *testing.T) {
 			ObservedUnclassifiedShare: new("0.3750"),
 		}
 	}
-	wantAll(t, burnNote(observed(), "USD"), "Burn: 100 USD a month, the observed average", "over 4 of the last 2", "37.50% of it is unclassified")
+	wantAll(t, burnNote(observed(), "USD", ""), "Burn: 100 USD a month, the observed average", "over 4 of the last 2", "37.50% of it is unclassified")
 
 	manual := observed()
 	manual.Source, manual.MonthlyValue = apiv1.BurnSource_BURN_SOURCE_MANUAL, new("7000")
 	manual.ManualAmount, manual.ManualCurrency, manual.ManualMonthlyValue = "2500", "THB", new("7000")
-	wantAll(t, burnNote(manual, "USD"), "Burn: 70 USD a month, the figure set by hand (2500 THB)", "Observed: 100 USD", "37.50%")
+	wantAll(t, burnNote(manual, "USD", ""), "Burn: 70 USD a month, the figure set by hand (2500 THB)", "Observed: 100 USD", "37.50%")
 
 	broken := observed()
 	broken.Source, broken.MonthlyValue = apiv1.BurnSource_BURN_SOURCE_UNKNOWN, nil
 	broken.ManualAmount, broken.ManualCurrency, broken.ManualUnknownReason = "2500", "THB", "THB has no current rate"
-	wantAll(t, burnNote(broken, "USD"), "Burn: UNKNOWN", "THB has no current rate", "does not stand in", "Observed: 100 USD")
+	wantAll(t, burnNote(broken, "USD", ""), "Burn: UNKNOWN", "THB has no current rate", "does not stand in", "Observed: 100 USD")
 }
 
 // TestSetManualBurn_PlanWritesNothing: the plan shows both values, and only

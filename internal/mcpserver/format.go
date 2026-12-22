@@ -40,12 +40,8 @@ func resultProto(msg proto.Message) (*mcp.CallToolResult, error) {
 // Falls back to the plain proto rendering if either encoding step fails: the
 // response itself is worth more than the enrichment.
 func resultProtoWith(msg proto.Message, extra map[string]any) (*mcp.CallToolResult, error) {
-	raw, err := protoJSON.Marshal(msg)
+	m, err := protoMap(msg)
 	if err != nil {
-		return resultProto(msg)
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
 		return resultProto(msg)
 	}
 	for k, v := range extra {
@@ -55,6 +51,19 @@ func resultProtoWith(msg proto.Message, extra map[string]any) (*mcp.CallToolResu
 		m[k] = v
 	}
 	return resultJSON(m)
+}
+
+// protoMap is a protobuf message as the JSON object resultProto would print.
+func protoMap(msg proto.Message) (map[string]any, error) {
+	raw, err := protoJSON.Marshal(msg)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 // now is the clock the note dates itself against. A package variable so tests
