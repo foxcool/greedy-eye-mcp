@@ -72,7 +72,19 @@ func (f *fakeExpenses) ImportOutflow(_ context.Context, r *connect.Request[apiv1
 
 type fakeAssets struct {
 	apiv1connect.MarketDataServiceClient
-	asked [][]string
+	asked   [][]string
+	lookups []*apiv1.FindOrCreateAssetRequest
+	findErr error
+}
+
+func (f *fakeAssets) FindOrCreateAsset(_ context.Context, r *connect.Request[apiv1.FindOrCreateAssetRequest]) (*connect.Response[apiv1.FindOrCreateAssetResponse], error) {
+	f.lookups = append(f.lookups, r.Msg)
+	if f.findErr != nil {
+		return nil, f.findErr
+	}
+	return connect.NewResponse(&apiv1.FindOrCreateAssetResponse{
+		Asset: &apiv1.Asset{Id: "usdt", Symbol: new("USDT"), Name: "Tether"},
+	}), nil
 }
 
 func (f *fakeAssets) ListAssets(_ context.Context, r *connect.Request[apiv1.ListAssetsRequest]) (*connect.Response[apiv1.ListAssetsResponse], error) {
@@ -385,5 +397,35 @@ func TestExpenseDescriptionsWarn(t *testing.T) {
 	amount := tools["eye_import_outflow"].Tool.InputSchema.Properties["amount"].(map[string]any)["description"].(string)
 	if !strings.Contains(amount, amountFormat) {
 		t.Errorf("amount must state the format, got %s", amount)
+	}
+}
+
+// TestImportOutflow_NamesTheAssetOfASymbol: a ticker is shown as the asset it
+// resolved to, the lookup never creates one, and losing it keeps the plan.
+func TestImportOutflow_NamesTheAssetOfASymbol(t *testing.T) {
+	args := map[string]any{
+		"account_id": "acc-1", "symbol": "usdt", "amount": "5", "executed_at": "2026-11-03T08:00:00Z",
+		"category_id": "rent", "dry_run": false,
+	}
+	imported := &apiv1.ImportOutflowResponse{Kind: apiv1.ExpenseKind_EXPENSE_KIND_SPEND}
+	md := &fakeAssets{}
+	text, isErr := callExpense(t, &fakeExpenses{imported: imported}, md, "eye_import_outflow", args)
+	if isErr {
+		t.Fatal(text)
+	}
+	if got := decodeObject(t, text)["requested"].(map[string]any)["asset"]; got != "USDT (Tether, id usdt)" {
+		t.Errorf("asset = %v", got)
+	}
+	if len(md.lookups) != 1 || !md.lookups[0].GetDryRun() || md.lookups[0].GetSymbol() != "usdt" {
+		t.Errorf("lookups = %v, want one dry run", md.lookups)
+	}
+
+	text, isErr = callExpense(t, &fakeExpenses{imported: imported}, &fakeAssets{findErr: errors.New("boom")}, "eye_import_outflow", args)
+	if isErr {
+		t.Fatal(text)
+	}
+	out := decodeObject(t, text)
+	if out["requested"].(map[string]any)["asset"] != "usdt" || !strings.Contains(out["names_note"].(string), "assets: boom") {
+		t.Errorf("out = %v", out)
 	}
 }

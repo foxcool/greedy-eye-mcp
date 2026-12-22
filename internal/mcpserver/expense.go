@@ -257,7 +257,7 @@ func outflowsPage(ctx context.Context, c *backend.Clients, resp *apiv1.ListUncla
 	if unaddressed > 0 {
 		out["counterparty_note"] = fmt.Sprintf("%d outflow(s) on this page have no counterparty, so the backend could "+
 			"not check them against the owner's own addresses: any of them may be a transfer between the owner's own "+
-			"accounts. Ask the user before calling one spending.", unaddressed)
+			"accounts. Ask the user before classifying any of them as spending.", unaddressed)
 	}
 	if len(resp.GetWarnings()) > 0 {
 		out["warnings"] = resp.GetWarnings()
@@ -408,6 +408,20 @@ func assetLabels(ctx context.Context, md apiv1connect.MarketDataServiceClient, i
 		}
 	}
 	return labels, nil
+}
+
+// assetBySymbol finds the asset the backend books a symbol on. ImportOutflow
+// makes this same lookup and does not return its result, so repeating it is how
+// the user sees which asset a ticker meant. dry_run=true never creates one.
+func assetBySymbol(ctx context.Context, md apiv1connect.MarketDataServiceClient, symbol string) (*apiv1.Asset, error) {
+	resp, err := md.FindOrCreateAsset(ctx, connect.NewRequest(&apiv1.FindOrCreateAssetRequest{
+		Symbol: symbol,
+		DryRun: true,
+	}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetAsset(), nil
 }
 
 // categoryLabels maps category ids to "Top level / Subcategory".
@@ -625,6 +639,13 @@ func importOutflowExtras(ctx context.Context, c *backend.Clients, in *apiv1.Impo
 		}
 		if label, ok := labels[id]; ok {
 			requested["asset"] = label
+		}
+	} else if symbol := in.GetSymbol(); symbol != "" {
+		asset, err := assetBySymbol(ctx, c.MarketData, symbol)
+		if err != nil {
+			failed = append(failed, fmt.Sprintf("assets: %v", err))
+		} else if asset != nil {
+			requested["asset"] = assetLabel(asset)
 		}
 	}
 	extras := map[string]any{"requested": requested, "outflow_note": importOutflowNote(in, resp)}
