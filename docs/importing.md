@@ -15,8 +15,13 @@ read tools are registered).
 2. **Never invent data.** If a row is unreadable, a symbol is unclear, or an
    amount is cut off — ask the user. A wrong number in a portfolio is worse
    than a question.
-3. **Amounts are decimal strings** in asset units (`"0.5"` = half a BTC), not
-   floats and not raw scaled integers. Keep full precision from the source.
+3. **Amounts are plain decimal strings** in asset units (`"0.5"` = half a
+   BTC), not floats and not raw scaled integers: digits with an optional
+   fraction (`1234.5`), no exponent (`1e-7`), no leading `+`, no spaces or
+   thousands separators, at most 50 integer and 36 fraction digits. `decimals`
+   is at most 36. Keep full precision from the source; rewrite a spreadsheet's
+   `1.2E-7` as `0.00000012`, and if a value does not fit the limits, ask the
+   user instead of rounding it.
 4. **One manual account per real-world source** (a broker, a bank, one cold
    wallet). Check `eye_list_accounts` with `type=manual` before creating a
    new one.
@@ -45,7 +50,7 @@ Normalize each position row to:
 | field | notes |
 |---|---|
 | `symbol` | ticker as listed; do not guess close matches |
-| `amount` | decimal string in asset units, full precision |
+| `amount` | plain decimal string in asset units (rule 3), full precision |
 | `market` | required for stock, bond, fund, commodity: `nasdaq`, `moex`, `spbex`, ... |
 | `asset_type` | `stock`, `bond`, `fund`, `commodity`, `forex`; `etf` is an alias for `fund`; omit for crypto |
 | `name` | human name from the export; used only if the asset gets created |
@@ -87,7 +92,8 @@ own id — the primary dedup key) and `legs`, one per asset that moved. A leg
 names an existing asset by `symbol` or `asset_id` (transaction import never
 creates assets), its `direction` as seen by this account (`in`/`out`), its
 `role` (`principal` — what the event is about, `counter` — what was paid or
-received for it, `fee`, `income`) and a positive `amount`. A trade of 6000 USDT
+received for it, `fee`, `income`) and a positive `amount` (same format as
+rule 3). A trade of 6000 USDT
 for 0.1 BTC with a 6 USDT fee is three legs: BTC in principal, USDT out
 counter, USDT out fee. Without `external_ref` an event is a duplicate when
 kind, time and every leg match, so re-importing the same export is safe:
@@ -139,6 +145,8 @@ get explicit confirmation before the commit call.
 | `invalid_argument: market is required for this asset type` | non-crypto asset without `market`; required even when the asset already exists |
 | item error `asset X not found` (transactions) | import positions first or create the asset explicitly |
 | item error `duplicate asset in batch` | the export lists one asset twice — merge rows before importing |
-| item error about fractional digits | raise the item's `decimals` (default 8) to fit the amount's precision |
+| item error about fractional digits | raise the item's `decimals` (default 8, at most 36) to fit the amount's precision |
+| item error `invalid amount "1e-7": not a plain decimal of at most 50 integer and 36 fraction digits` | rewrite the amount as in rule 3 (in a transaction the message starts with `leg N:`) |
+| item error `decimals 37 is above the maximum 36` | pass `decimals` of 36 or less (in a transaction the message starts with `leg N:`) |
 
 Batch limit is 500 items per call; split bigger exports.

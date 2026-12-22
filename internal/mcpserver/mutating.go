@@ -20,6 +20,14 @@ import (
 // both proto (snake_case) and JSON (camelCase) field names.
 var protoJSONIn = protojson.UnmarshalOptions{DiscardUnknown: false}
 
+// amountFormat and maxDecimals restate the backend's limits for the client; the
+// backend is what enforces them, so nothing here validates.
+const (
+	amountFormat = "plain decimal string: no exponent, leading +, spaces or thousands separators, " +
+		"at most 50 integer and 36 fraction digits"
+	maxDecimals = "at most 36"
+)
+
 // parseProtoArray unmarshals a JSON array string into proto messages built by mk.
 func parseProtoArray[T proto.Message](raw string, mk func() T) ([]T, error) {
 	var elems []json.RawMessage
@@ -120,11 +128,11 @@ func registerMutatingTools(s *server.MCPServer, c *backend.Clients) {
 			mcp.WithString("account_id", mcp.Required(), mcp.Description("Manual account UUID.")),
 			mcp.WithString("positions", mcp.Required(), mcp.Description(
 				`JSON array of position items: [{"symbol":"BTC","amount":"0.5"}, ...]. Fields: `+
-					`symbol (or asset_id), amount (decimal string in asset units), `+
+					`symbol (or asset_id), amount (asset units, `+amountFormat+`), `+
 					`asset_type (cryptocurrency|stock|bond|commodity|forex|fund, etf aliases fund; default cryptocurrency), `+
 					`market (listing venue: crypto, forex, nasdaq, moex, spbex, ...; optional only for cryptocurrency `+
 					`and forex, REQUIRED for stock, bond, fund and commodity — including when the asset already exists), `+
-					`name (optional, used if the asset is created), decimals (optional storage scale, default 8).`)),
+					`name (optional, used if the asset is created), decimals (optional storage scale, default 8, `+maxDecimals+`).`)),
 			mcp.WithBoolean("dry_run", mcp.Description("Plan without writing. Defaults to true — pass false only to commit a confirmed plan.")),
 			mcp.WithString("import_id", mcp.Description("Batch UUID; pass the same value on the commit call to keep one id for the whole import.")),
 			mcp.WithBoolean("full_snapshot", mcp.Description("Reconcile mode: positions is the complete list for the account; absent holdings get closed. Confirm deletions with the user explicitly.")),
@@ -180,8 +188,8 @@ func registerMutatingTools(s *server.MCPServer, c *backend.Clients) {
 					`exported, stored and never returned), income_kind (required when kind is income, refused otherwise: `+
 					`coupon|dividend|interest|staking_reward|other), legs (required, at least one). An income event has its `+
 					`payment as an in leg and a tax withheld as an out leg, both with role income. Leg fields: symbol or asset_id, `+
-					`direction (in|out, as seen by this account), role (principal|counter|fee|income), amount (positive `+
-					`decimal string), decimals (optional storage scale, default 8), chain (optional).`)),
+					`direction (in|out, as seen by this account), role (principal|counter|fee|income), amount (positive, `+
+					amountFormat+`), decimals (optional storage scale, default 8, `+maxDecimals+`), chain (optional).`)),
 			mcp.WithBoolean("dry_run", mcp.Description("Plan without writing. Defaults to true — pass false only to commit a confirmed plan.")),
 			mcp.WithString("import_id", mcp.Description("Batch UUID; pass the same value on the commit call to keep one id for the whole import.")),
 		),
