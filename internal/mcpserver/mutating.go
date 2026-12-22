@@ -23,7 +23,7 @@ var protoJSONIn = protojson.UnmarshalOptions{DiscardUnknown: false}
 // amountFormat and maxDecimals restate the backend's limits for the client; the
 // backend is what enforces them, so nothing here validates.
 const (
-	amountFormat = "plain decimal string: no exponent, leading + or thousands separators, " +
+	amountFormat = "plain decimal string: no exponent, leading +, spaces or thousands separators, " +
 		"at most 50 integer and 36 fraction digits"
 	maxDecimals = "at most 36"
 )
