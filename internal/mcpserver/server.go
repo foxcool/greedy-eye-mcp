@@ -47,6 +47,7 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	registerLedgerTools(s, clients)
 	registerExpenseTools(s, clients)
 	registerSpendingTools(s, clients)
+	registerRunwayTool(s, clients)
 	registerAutomationTools(s, clients)
 	registerAnalyticsTools(s, clients)
 

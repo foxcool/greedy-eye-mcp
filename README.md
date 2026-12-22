@@ -111,6 +111,9 @@ Read-only by default. Names are namespaced with `eye_`.
 - `eye_get_burn` (what a month costs: the observed average and the figure set by
   hand, with the covered months, the unclassified share and the accounts whose
   spending is not seen; `UNKNOWN` when too few months are covered)
+- `eye_get_runway` (how many months the liquid money lasts: with the income,
+  without it, and on the stable part alone; a length that cannot be stated has a
+  status and a reason and no number)
 
 Both valuation tools cover **priced holdings only**: a position with no usable
 quote stays out of the total and draws no tile. They report what is missing in

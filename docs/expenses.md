@@ -1,4 +1,4 @@
-# Spending: classifying outflows, the report and the burn (guide for LLM clients)
+# Spending: classifying outflows, the report, the burn and the runway (guide for LLM clients)
 
 How to find out, together with the user, what the transfers out of their
 accounts were, and how to report what they spend without overstating what is
@@ -167,6 +167,34 @@ needs at least three.
 removes it (`clear=true`). The number has to come from the user. The plan shows
 the current and the new value; the old one is not kept. It needs
 `ENABLE_MUTATIONS=true` like the other write tools.
+
+## Reporting the runway
+
+`eye_get_runway` says how many months the money lasts. It gives three lengths:
+
+| field | what it is |
+|---|---|
+| `months` | liquid money / (burn - income) |
+| `months_without_income` | liquid money / burn: if the income stops |
+| `stable_months` | liquid currencies and stablecoins / burn: the stable part alone |
+
+- **Only liquid money is divided.** Locked money, and money whose source does not
+  say how soon it can be spent (`unflagged_value`), is shown beside it and is in
+  no length.
+- **Never quote a length alone.** Give with it the burn and its covered months,
+  the price coverage (`coverage_note`) and `notes`. `runway_note` has the
+  lengths, the money and the burn in words.
+- **Each length has its own status.** Only `KNOWN` comes with a number. The others
+  carry `why` instead, and none of them means zero months: `BURN_UNKNOWN`,
+  `INCOME_COVERS` (the money does not run down), `ZERO_BURN` (more often spending
+  nobody sees than none), `UNPRICED` and `BEYOND_HORIZON` (over 1200 months). Do
+  not work out a number in their place.
+- `includes_excluded_portfolios` says whether portfolios excluded from totals are
+  counted. It applies to the money, the income and the burn alike, so do not
+  compare lengths from the two modes as if one had changed into the other.
+- Long lists are cut: `burn.unread` and `coverage.unpriced` are grouped by reason,
+  each with its count and at most ten names. The months and every unread account
+  are in `eye_get_burn`, the unpriced holdings in `eye_list_unpriced_holdings`.
 
 ## Failure modes
 

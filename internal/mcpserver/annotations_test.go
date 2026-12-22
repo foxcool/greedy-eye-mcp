@@ -31,6 +31,7 @@ var (
 		"eye_list_expense_categories":    readHints,
 		"eye_spending_report":            readHints,
 		"eye_get_burn":                   readHints,
+		"eye_get_runway":                 readHints,
 		"eye_list_assets":                readHints,
 		"eye_get_asset":                  readHints,
 		"eye_get_latest_price":           readHints,
