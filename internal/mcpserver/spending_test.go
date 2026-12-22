@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -282,13 +283,117 @@ func TestSetManualBurn_Refusals(t *testing.T) {
 	}
 }
 
+// TestSpendingReport_Par: what rests on par is shown in currency units and
+// spoken, and nothing is said of it when nothing does.
+func TestSpendingReport_Par(t *testing.T) {
+	for _, events := range []int32{2, 0} {
+		value := "0"
+		if events > 0 {
+			value = "1250"
+		}
+		pf := &fakeSpending{report: &apiv1.GetSpendingReportResponse{
+			QuoteAssetId: "usd", ValueDecimals: 2, Value: "5000", UnclassifiedValue: "0", OneOffValue: "0",
+			ParEvents: events, ParValue: value,
+			Rows: []*apiv1.SpendingReportRow{
+				{Month: month(5), Value: "5000", OneOffValue: "0", Events: 3, ParEvents: events, ParValue: value},
+			},
+		}}
+		text, isErr := callSpending(t, pf, nil, "eye_spending_report", map[string]any{
+			"from": "2026-05-01T00:00:00Z", "to": "2026-06-01T00:00:00Z",
+		})
+		if isErr {
+			t.Fatal(text)
+		}
+		out := decodeObject(t, text)
+		row := out["rows_human"].([]any)[0].(map[string]any)
+		note := out["spending_note"].(string)
+		if events == 0 {
+			for _, m := range []map[string]any{out, row} {
+				if m["par_events"] != nil || m["par_value_human"] != nil {
+					t.Errorf("no par fields expected: %v", m)
+				}
+			}
+			if strings.Contains(note, "par") {
+				t.Errorf("note speaks of par: %s", note)
+			}
+			continue
+		}
+		for _, m := range []map[string]any{out, row} {
+			if m["par_events"] != float64(2) || m["par_value_human"] != "12.5" {
+				t.Errorf("par fields = %v", m)
+			}
+		}
+		wantAll(t, note, "12.5 USD of the total rests on 2 outflow(s) of stablecoins valued at par", "lost its peg")
+	}
+}
+
+// TestGetBurn_Par: the months and the observed average say what rests on par,
+// and stay silent when nothing does.
+func TestGetBurn_Par(t *testing.T) {
+	for _, events := range []int32{3, 0} {
+		value := "0"
+		if events > 0 {
+			value = "2500"
+		}
+		months := testBurnMonths()
+		months[1].ParEvents, months[1].ParValue = events, value
+		pf := &fakeSpending{burn: &apiv1.GetBurnResponse{
+			QuoteAssetId: "usd", ValueDecimals: 2, Source: apiv1.BurnSource_BURN_SOURCE_OBSERVED, CoveredMonths: 4, Months: months,
+			MonthlyValue: new("10000"), ObservedMonthlyValue: new("10000"), ObservedUnclassifiedShare: new("0"),
+			ObservedParEvents: events, ObservedParValue: new(value),
+		}}
+		text, isErr := callSpending(t, pf, nil, "eye_get_burn", nil)
+		if isErr {
+			t.Fatal(text)
+		}
+		out := decodeObject(t, text)
+		covered := out["months_human"].([]any)[1].(map[string]any)
+		note := out["burn_note"].(string)
+		if events == 0 {
+			if covered["par_events"] != nil || covered["par_value_human"] != nil ||
+				out["observed_par_events"] != nil || out["observed_par_value_human"] != nil || strings.Contains(note, "at par") {
+				t.Errorf("nothing rests on par: %v", out)
+			}
+			continue
+		}
+		if covered["par_events"] != float64(3) || covered["par_value_human"] != "25" ||
+			out["observed_par_events"] != float64(3) || out["observed_par_value_human"] != "25" {
+			t.Errorf("par fields = %v", out)
+		}
+		wantAll(t, note, "25 USD a month of the observed average rests on stablecoins valued at par", "3 outflow(s)", "lost its peg")
+	}
+}
+
+// TestAddUnvalued_CutsOnlyUnpriceable: every price gap is listed; of the assets
+// nothing prices only the ten with the most outflows are named.
+func TestAddUnvalued_CutsOnlyUnpriceable(t *testing.T) {
+	var unvalued []*apiv1.UnvaluedSpending
+	for i := range 12 {
+		unvalued = append(unvalued,
+			&apiv1.UnvaluedSpending{Symbol: fmt.Sprintf("GAP%d", i), Events: 1, PriceGap: true},
+			&apiv1.UnvaluedSpending{Symbol: fmt.Sprintf("SPAM%d", i), Events: 1})
+	}
+	unvalued = append(unvalued, &apiv1.UnvaluedSpending{Symbol: "OFTEN", Events: 5})
+	extras := map[string]any{}
+	addUnvalued(extras, unvalued)
+	got := extras["unvalued"].(map[string]any)
+	if n := len(got["price_gap"].([]map[string]any)); n != 12 {
+		t.Errorf("price gaps listed = %d, want 12", n)
+	}
+	names := strings.Split(got["never_priced"].(string), ", ")
+	if got["never_priced_count"] != 13 || len(names) != 10 || names[0] != "OFTEN (5)" || names[1] != "SPAM0 (1)" {
+		t.Errorf("never priced = %v of %v", names, got["never_priced_count"])
+	}
+	wantAll(t, unvaluedPhrase(unvalued), "GAP11 (1)", "13 asset(s)", "17 unvalued", "names the 10 with the most")
+}
+
 // TestSpendingDescriptionsWarn: the rules for reporting a burn live in the
 // descriptions, and so does the known flaw behind every figure.
 func TestSpendingDescriptionsWarn(t *testing.T) {
 	tools := New(config.Config{EnableMutations: true}, &backend.Clients{}).ListTools()
 	for name, wants := range map[string][]string{
-		"eye_get_burn":                   {"NEVER quote a burn alone", "covered months", "UNKNOWN is an answer", "`unread`", crossChainSwapWarning},
-		"eye_spending_report":            {"ARE in the sum", crossChainSwapWarning},
+		"eye_get_burn":                   {"NEVER quote a burn alone", "covered months", "UNKNOWN is an answer", "`unread`", parRule, crossChainSwapWarning},
+		"eye_spending_report":            {"ARE in the sum", parRule, crossChainSwapWarning},
 		"eye_list_unclassified_outflows": {crossChainSwapWarning},
 		"eye_classify_outflows":          {"replaced but not withdrawn"},
 	} {

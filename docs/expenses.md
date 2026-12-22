@@ -123,13 +123,28 @@ outflows still need an answer.
 `include_excluded_portfolios`. Report `spending_note` with the total. It says:
 
 - how much is **unclassified**. That part is in the total and has its own row;
+- how much is **valued at par** (`par_events`, `par_value_human`, only when
+  above zero). See below;
 - which outflows have **no price** near their date and so are in no value. An
   asset that is priced at other times (`unvalued.price_gap`) means real money is
-  missing; one nothing prices (`unvalued.never_priced`) is mostly a spam token;
+  missing, and all of these are listed; one nothing prices is mostly a spam
+  token, so `unvalued.never_priced_count` counts them and `unvalued.never_priced`
+  names only the ten with the most outflows;
 - whether accounts of portfolios excluded from totals are counted.
 
 A month whose transfer history was not read looks cheap in this report, not
 incomplete. `eye_get_burn` says which months are covered.
+
+### Stablecoins without a price
+
+A known stablecoin with no price near the date of an outflow counts at par, one
+unit of the currency it is pegged to. A stored price always wins, and a
+counterfeit token stays unpriced: a coin is recognised by the coin id bound to
+its asset, never by its symbol. **If the coin had lost its peg while prices were
+missing, spending is overstated.** `rows_human` and `months_human` carry
+`par_events` and `par_value_human`; the burn adds `observed_par_events` and
+`observed_par_value_human`, the part of the observed average that rests on par.
+The notes name them. All are left out when nothing is valued at par.
 
 ## Reporting the burn
 

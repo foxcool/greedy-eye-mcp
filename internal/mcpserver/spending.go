@@ -1,12 +1,14 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 
 	"connectrpc.com/connect"
@@ -28,6 +30,16 @@ const crossChainSwapWarning = "Known flaw: a cross-chain swap is an outflow on o
 	"another, so it counts as spending until the outflow is marked own_transfer. A close time and value do not " +
 	"prove that two events are a pair: ask the user."
 
+// parRule is the one assumption behind the values: what the backend does with a
+// stablecoin it has no price for.
+const parRule = "A known stablecoin with no price near the date of an outflow counts at par, one unit of the currency " +
+	"it is pegged to; a stored price always wins and a counterfeit token stays unpriced. If the coin had lost its peg " +
+	"while prices were missing, spending is overstated."
+
+// neverPricedShown bounds the names of assets nothing prices: an old wallet
+// holds hundreds of spam tokens.
+const neverPricedShown = 10
+
 // registerSpendingTools wires the read-only spending tools.
 func registerSpendingTools(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
@@ -38,8 +50,9 @@ func registerSpendingTools(s *server.MCPServer, c *backend.Clients) {
 				"accounts. Transfers between their own accounts, duplicates and fees are not in it. Outflows nobody "+
 				"has classified ARE in the sum, in a row of their own (`unclassified`), because an exchange deposit "+
 				"or an own transfer looks the same until the user says what it was. Report `spending_note` with the "+
-				"total: it gives the unclassified part, the outflows with no price, which are in no value, and "+
-				"whether portfolios excluded from totals are counted. "+
+				"total: it gives the unclassified part, what is valued at par, the outflows with no price, which are "+
+				"in no value, and whether portfolios excluded from totals are counted. "+
+				parRule+" "+
 				"The report does not know what it cannot see: a month whose transfer history was not read looks "+
 				"cheap, not incomplete. eye_get_burn says which months are covered and whose spending nobody reads. "+
 				crossChainSwapWarning+" Read-only."),
@@ -73,6 +86,7 @@ func registerSpendingTools(s *server.MCPServer, c *backend.Clients) {
 				"UNKNOWN is an answer. It is not an error and not zero: say that the burn is unknown and why, and do "+
 				"not work one out from the months. A month that is not covered is left out of the average with its "+
 				"`gaps`, and its value is incomplete. "+
+				parRule+" "+
 				crossChainSwapWarning+" Read-only; eye_set_manual_burn sets the figure by hand."),
 			mcp.WithString("quote_asset_id", mcp.Description("Display currency: asset UUID or ticker. Defaults to the instance's.")),
 			mcp.WithBoolean("include_excluded_portfolios", mcp.Description(includeExcludedDescription)),
@@ -179,6 +193,7 @@ func spendingExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetSpen
 			row["unvalued_events"] = n
 			unvaluedEvents += int(n)
 		}
+		addPar(row, "", r.GetParEvents(), r.GetParValue(), vd)
 		rows = append(rows, row)
 	}
 	extras := map[string]any{
@@ -189,9 +204,20 @@ func spendingExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetSpen
 		"rows_human":               rows,
 		"spending_note":            spendingNote(resp, currency, unvaluedEvents),
 	}
+	addPar(extras, "", resp.GetParEvents(), resp.GetParValue(), vd)
 	addUnvalued(extras, resp.GetUnvalued())
 	addNamesNote(extras, failed)
 	return extras
+}
+
+// addPar adds what rests on stablecoins valued at par; nothing does when there
+// are no such outflows.
+func addPar(out map[string]any, prefix string, events int32, value string, decimals uint32) {
+	if events <= 0 {
+		return
+	}
+	out[prefix+"par_events"] = events
+	out[prefix+"par_value_human"] = scaledDecimal(value, decimals)
 }
 
 // spendingNote says what the total rests on.
@@ -206,6 +232,11 @@ func spendingNote(resp *apiv1.GetSpendingReportResponse, currency string, unvalu
 			"may hold exchange deposits, own transfers and cross-chain swaps.",
 			scaledDecimal(resp.GetValue(), vd), currency, scaledDecimal(resp.GetUnclassifiedValue(), vd),
 			percentOf(resp.GetUnclassifiedValue(), resp.GetValue())))
+	}
+	if n := resp.GetParEvents(); n > 0 {
+		parts = append(parts, fmt.Sprintf("%s %s of the total rests on %d outflow(s) of stablecoins valued at par, "+
+			"for want of a price near their date; it is overstated if a coin had lost its peg then.",
+			scaledDecimal(resp.GetParValue(), resp.GetValueDecimals()), currency, n))
 	}
 	if unvaluedEvents > 0 {
 		parts = append(parts, fmt.Sprintf("%d outflow(s) have a movement with no price near their date, which is in no value here.", unvaluedEvents))
@@ -226,22 +257,33 @@ func portfolioModeNote(included bool) string {
 	return "Accounts of portfolios excluded from totals are not counted."
 }
 
-// addUnvalued replaces the raw `unvalued` list with a short one. An old wallet
-// holds hundreds of spam tokens, and one object for each made up most of the
-// answer. An asset with a price gap keeps its id: its price is worth repairing.
+// addUnvalued replaces the raw `unvalued` list with a short one. An asset with a
+// price gap is always listed and keeps its id: its price is worth repairing.
+// Assets nothing prices are counted, and only those with the most outflows are
+// named.
 func addUnvalued(extras map[string]any, unvalued []*apiv1.UnvaluedSpending) {
 	if len(unvalued) == 0 {
 		return
 	}
-	gaps, never := []map[string]any{}, []string{}
+	gaps := []map[string]any{}
+	var never []*apiv1.UnvaluedSpending
 	for _, u := range unvalued {
 		if u.GetPriceGap() {
 			gaps = append(gaps, map[string]any{"asset_id": u.GetAssetId(), "symbol": u.GetSymbol(), "outflows": u.GetEvents()})
 			continue
 		}
-		never = append(never, fmt.Sprintf("%s (%d)", u.GetSymbol(), u.GetEvents()))
+		never = append(never, u)
 	}
-	extras["unvalued"] = map[string]any{"price_gap": gaps, "never_priced": strings.Join(never, ", ")}
+	slices.SortStableFunc(never, func(a, b *apiv1.UnvaluedSpending) int { return cmp.Compare(b.GetEvents(), a.GetEvents()) })
+	names := make([]string, 0, neverPricedShown)
+	for _, u := range never[:min(len(never), neverPricedShown)] {
+		names = append(names, fmt.Sprintf("%s (%d)", u.GetSymbol(), u.GetEvents()))
+	}
+	extras["unvalued"] = map[string]any{
+		"price_gap":          gaps,
+		"never_priced_count": len(never),
+		"never_priced":       strings.Join(names, ", "),
+	}
 }
 
 // unvaluedPhrase names the assets whose missing price hides real money and only
@@ -264,8 +306,12 @@ func unvaluedPhrase(unvalued []*apiv1.UnvaluedSpending) string {
 			"outflows (outflows in brackets): "+strings.Join(gaps, ", ")+".")
 	}
 	if neverAssets > 0 {
+		named := "them"
+		if neverAssets > neverPricedShown {
+			named = fmt.Sprintf("the %d with the most", neverPricedShown)
+		}
 		parts = append(parts, fmt.Sprintf("%d asset(s) nothing prices, such as spam tokens, account for %d unvalued movement(s); "+
-			"`unvalued.never_priced` names them.", neverAssets, neverEvents))
+			"`unvalued.never_priced` names %s.", neverAssets, neverEvents, named))
 	}
 	return strings.Join(parts, " ")
 }
@@ -290,6 +336,7 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 		if m.GetUnvaluedEvents() > 0 {
 			month["unvalued_events"] = m.GetUnvaluedEvents()
 		}
+		addPar(month, "", m.GetParEvents(), m.GetParValue(), vd)
 		months = append(months, month)
 	}
 	extras := map[string]any{
@@ -307,6 +354,10 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 		if value != nil {
 			extras[key] = scaledDecimal(*value, vd)
 		}
+	}
+	// Without an observed average there is no part of it to show.
+	if resp.ObservedParValue != nil {
+		addPar(extras, "observed_", resp.GetObservedParEvents(), resp.GetObservedParValue(), vd)
 	}
 	addNamesNote(extras, failed)
 	return extras
@@ -341,6 +392,11 @@ func burnNote(resp *apiv1.GetBurnResponse, currency string) string {
 			"%s of it is unclassified and counts as spending; the higher that share, the more the burn may be overstated.",
 			scaledDecimal(resp.GetObservedMonthlyValue(), vd), currency, resp.GetCoveredMonths(), len(resp.GetMonths()),
 			sharePercent(resp.GetObservedUnclassifiedShare())))
+		if n := resp.GetObservedParEvents(); n > 0 && resp.ObservedParValue != nil {
+			parts = append(parts, fmt.Sprintf("%s %s a month of the observed average rests on stablecoins valued at par "+
+				"(%d outflow(s) in the covered months with no price near their date); it is overstated if a coin had lost "+
+				"its peg then.", scaledDecimal(resp.GetObservedParValue(), vd), currency, n))
+		}
 	} else {
 		parts = append(parts, fmt.Sprintf("No observed average: %s. Covered months: %d of %d.",
 			resp.GetObservedUnknownReason(), resp.GetCoveredMonths(), len(resp.GetMonths())))
