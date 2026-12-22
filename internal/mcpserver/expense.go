@@ -37,9 +37,9 @@ func registerExpenseTools(s *server.MCPServer, c *backend.Clients) {
 				"Unclassified outflows COUNT TOWARDS BURN until they are classified. "+
 				"A row is not proof of spending. Deposits to an exchange appear here because deposit addresses are "+
 				"unknown to the backend. Transfers between the owner's own accounts can appear too: a transfer "+
-				"recorded before the backend kept counterparties has none until BackfillCounterparties has run on "+
-				"the instance, and `warnings` names accounts whose addresses could not be read. Do NOT classify "+
-				"those as spending. NEVER guess what an outflow was or which category it belongs to: show the rows "+
+				"recorded before the backend kept counterparties has none until an admin has run "+
+				"BackfillCounterparties on the instance, one sent to several addresses never has one, and `warnings` names accounts whose addresses could not be read. Do NOT classify "+
+				"those as spending. "+crossChainSwapWarning+" NEVER guess what an outflow was or which category it belongs to: show the rows "+
 				"to the user, ask, and pass the answers to eye_classify_outflows. "+
 				"The list can hold well over a thousand rows, mostly from old wallets, and the backend gives no "+
 				"total. Narrow it with account_id and the date range (there is no filter by asset or counterparty), "+
@@ -47,7 +47,8 @@ func registerExpenseTools(s *server.MCPServer, c *backend.Clients) {
 			mcp.WithString("account_id", mcp.Description("Only this account UUID. Omit for every account of the caller.")),
 			mcp.WithString("executed_from", mcp.Description("executed_at lower bound, inclusive, RFC 3339.")),
 			mcp.WithString("executed_to", mcp.Description("executed_at upper bound, exclusive, RFC 3339.")),
-			mcp.WithNumber("page_size", mcp.Description("Outflows per page. Defaults to 20, at most 1000."), mcp.Min(0)),
+			mcp.WithNumber("page_size", mcp.Description("Outflows per page. Defaults to 20, at most 1000. "+
+				"A row takes about 600 bytes, so prefer 100 or fewer."), mcp.Min(0)),
 			mcp.WithString("page_token", mcp.Description("Continue: the `next_page_token` from the previous call. "+
 				"It stays valid while rows are being classified.")),
 		),
@@ -100,7 +101,7 @@ func registerExpenseWriteTools(s *server.MCPServer, c *backend.Clients) {
 				"the user confirms. Report `classify_note`: items fail one by one while the rest are written, and an "+
 				"outflow to an address of another account of the owner is recorded as own_transfer whatever was "+
 				"asked. Repeating a committed call changes nothing. Classifying an event again overwrites its "+
-				"classification; it cannot be returned to unclassified. A commit is refused while an account of the "+
+				"classification; it can be replaced but not withdrawn. A commit is refused while an account of the "+
 				"owner cannot be read."),
 			mcp.WithString("classifications", mcp.Required(), mcp.Description(
 				`JSON array, at most 500 items: [{"event_id":"...","kind":"spend","category_id":"..."}, ...]. Fields: `+
