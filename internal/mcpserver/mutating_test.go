@@ -1,11 +1,14 @@
 package mcpserver
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 
+	"github.com/foxcool/greedy-eye-mcp/internal/backend"
+	"github.com/foxcool/greedy-eye-mcp/internal/config"
 	apiv1 "github.com/foxcool/greedy-eye/api/v1"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -81,5 +84,23 @@ func TestMergeAssetsDefaultsToDryRun(t *testing.T) {
 	delete(missing, "expected_target_symbol")
 	if _, err := call(missing); err == nil {
 		t.Error("a missing expected symbol must be refused")
+	}
+}
+
+// TestImportToolsStateAmountLimits: a client learns the bounded amount format
+// from the schema, not from a refused item.
+func TestImportToolsStateAmountLimits(t *testing.T) {
+	tools := New(config.Config{EnableMutations: true}, &backend.Clients{}).ListTools()
+	for name, param := range map[string]string{
+		"eye_import_positions":    "positions",
+		"eye_import_transactions": "transactions",
+	} {
+		prop, _ := tools[name].Tool.InputSchema.Properties[param].(map[string]any)
+		desc, _ := prop["description"].(string)
+		for _, want := range []string{amountFormat, "default 8, " + maxDecimals} {
+			if !strings.Contains(desc, want) {
+				t.Errorf("%s.%s must state %q", name, param, want)
+			}
+		}
 	}
 }
