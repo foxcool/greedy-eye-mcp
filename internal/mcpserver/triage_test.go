@@ -188,3 +188,24 @@ func TestDescribeHolding(t *testing.T) {
 func contains(haystack, needle string) bool {
 	return strings.Contains(haystack, needle)
 }
+
+// A coin id is released, not erased, and no account sync brings it back: the
+// plan and the commit answer must not promise what only a contract does.
+func TestUnbindWordingFollowsTheKindOfRef(t *testing.T) {
+	for _, source := range []string{"coingecko", "cmc"} {
+		ref := &apiv1.AssetExternalRef{Source: source}
+		if got := unbindEffect(ref); !contains(got, "released") || !contains(got, "seed") {
+			t.Errorf("%s effect = %s", source, got)
+		}
+		if got := unbindNextStep(ref); contains(got, "eye_sync_account") {
+			t.Errorf("%s next step must not send the caller to a sync: %s", source, got)
+		}
+	}
+	contract := &apiv1.AssetExternalRef{Source: "onchain:eth"}
+	if got := unbindEffect(contract); !contains(got, "removed from the catalogue") {
+		t.Errorf("contract effect = %s", got)
+	}
+	if got := unbindNextStep(contract); !contains(got, "eye_sync_account") {
+		t.Errorf("contract next step = %s", got)
+	}
+}

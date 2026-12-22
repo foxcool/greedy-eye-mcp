@@ -51,6 +51,40 @@ func registerTriageTools(s *server.MCPServer, c *backend.Clients) {
 	registerMergeAssets(s, c)
 }
 
+// isCoinIDRef reports whether a binding is a provider coin id. The backend
+// releases those on unbind and deletes every other kind; the plan and the
+// commit answer have to say which happened.
+func isCoinIDRef(ref *apiv1.AssetExternalRef) bool {
+	switch strings.ToLower(ref.GetSource()) {
+	case "coingecko", "cmc":
+		return true
+	default:
+		return false
+	}
+}
+
+// unbindEffect says what committing the unbind does to the binding.
+func unbindEffect(ref *apiv1.AssetExternalRef) string {
+	if isCoinIDRef(ref) {
+		return "The coin id is marked released: nothing reads it any more, and the curated seed does not " +
+			"assign this asset an id from that source again. An admin can bind one by hand. Holdings are NOT reassigned."
+	}
+	return "The binding is removed from the catalogue. Holdings are NOT reassigned and no total " +
+		"changes until the affected accounts are re-synced."
+}
+
+// unbindNextStep says what is left to do after the commit. Only a contract is
+// resolved by an account sync; a coin id has nothing to re-sync.
+func unbindNextStep(ref *apiv1.AssetExternalRef) string {
+	if isCoinIDRef(ref) {
+		return "The coin id is released and will not come back from the seed. If the asset needs the right " +
+			"one, an admin binds it by hand."
+	}
+	return "Nothing has left the total yet. Run eye_sync_account on the accounts holding " +
+		"this asset: the freed contract resolves on its own merits, its balance lands on a " +
+		"separate asset, and the stale row is zeroed by the snapshot."
+}
+
 // registerUnbindAssetRef exposes DeleteAssetExternalRef: the repair primitive
 // for a contract bound to the wrong asset.
 func registerUnbindAssetRef(s *server.MCPServer, c *backend.Clients) {
@@ -67,7 +101,10 @@ func registerUnbindAssetRef(s *server.MCPServer, c *backend.Clients) {
 				"contract, and the next eye_sync_account of the affected accounts resolves it on its own "+
 				"merits and zeroes the stale row. Admin-only: a binding is catalogue identity, shared by "+
 				"every user. Unbinding is not a verdict: it says this contract is not that asset, and leaves "+
-				"the real asset alone."),
+				"the real asset alone. "+
+				"A coin id (source coingecko or cmc) is marked released rather than erased: nothing reads it "+
+				"any more, and the backend's curated seed does not assign that asset an id from that source "+
+				"again. An admin can still bind the same or another id by hand."),
 			mcp.WithString("asset_id", mcp.Required(), mcp.Description("Asset UUID the binding is attached to.")),
 			mcp.WithString("ref_id", mcp.Required(), mcp.Description(
 				"External ref UUID to remove, from Asset.external_refs[].id (eye_get_asset).")),
@@ -116,9 +153,7 @@ func registerUnbindAssetRef(s *server.MCPServer, c *backend.Clients) {
 				"unbound":        refDescription(target),
 				"asset":          assetLabel(asset.Msg),
 				"remaining_refs": describeRefs(remaining),
-				"next_step": "Nothing has left the total yet. Run eye_sync_account on the accounts holding " +
-					"this asset: the freed contract resolves on its own merits, its balance lands on a " +
-					"separate asset, and the stale row is zeroed by the snapshot.",
+				"next_step":      unbindNextStep(target),
 			})
 		},
 	)
@@ -261,9 +296,8 @@ func planUnbind(
 		"asset":          assetLabel(asset),
 		"binding":        refDescription(target),
 		"remaining_refs": describeRefs(remaining),
-		"effect": "The binding is removed from the catalogue. Holdings are NOT reassigned and no total " +
-			"changes until the affected accounts are re-synced.",
-		"confirm_with": "Repeat this call with dry_run=false to commit.",
+		"effect":         unbindEffect(target),
+		"confirm_with":   "Repeat this call with dry_run=false to commit.",
 	}
 
 	chain, ok := chainOfRef(target)
@@ -479,14 +513,21 @@ func registerMergeAssets(s *server.MCPServer, c *backend.Clients) {
 		mcp.NewTool("eye_merge_assets",
 			writeTool(true, false),
 			mcp.WithDescription("Fold a duplicate catalogue asset (source) into the asset it duplicates (target): "+
-				"holdings, ledger legs, prices, external refs, risk flags and automation rules that name source move "+
-				"to target, and source is deleted. Target keeps its name, tags and verdict. IRREVERSIBLE once "+
-				"committed. Simulation-first: dry_run defaults to true and returns the counts the commit would move "+
-				"and drop; show them and repeat with dry_run=false only after the user confirms. "+
+				"holdings, ledger legs, prices, external refs, risk flags, automation rules and asset links that name "+
+				"source move to target, and source is deleted. Target keeps its name, tags and verdict. IRREVERSIBLE "+
+				"once committed. Simulation-first: dry_run defaults to true and returns the counts the commit would "+
+				"move and drop; show them and repeat with dry_run=false only after the user confirms. A count that is "+
+				"absent is zero. Of the link counts, members_repointed is how many assets linked to source now link "+
+				"to target, and links_dropped is a link between source and target themselves, removed. When source was "+
+				"linked to a third asset, target is linked to it after the merge (carried_underlying_asset_id). "+
 				"Refused, writing nothing, when a symbol is not the expected one, when a provider gives the two "+
 				"different ids (they are two instruments, not a duplicate), when both hold a position under the "+
 				"same account, chain and liquidity (delete one of each named pair first, eye_delete_holding), or "+
-				"when an automation rule names both. Use eye_get_asset on both first: merging two real instruments "+
+				"when an automation rule names both. Asset links add three refusals: target is linked to a third asset "+
+				"while source has members of its own; source has members and target or one of them carries a scam or "+
+				"impersonation verdict; source is linked to a third asset and target cannot take that link over (it is "+
+				"linked elsewhere, has members, or either side carries such a verdict). No tool here changes links, so "+
+				"report such a refusal to the user. Use eye_get_asset on both first: merging two real instruments "+
 				"cannot be undone."),
 			mcp.WithString("source_id", mcp.Required(), mcp.Description("UUID of the duplicate; it is deleted.")),
 			mcp.WithString("target_id", mcp.Required(), mcp.Description("UUID of the asset that survives.")),
