@@ -510,16 +510,27 @@ func (v manualBurnValue) describe() string {
 	return v.MonthlyAmount + " " + v.Currency + " a month"
 }
 
-// monthlyAmountPattern and validate repeat the backend's rule for the setting.
-// Other tools leave amounts to the backend, but this RPC has no dry run: without
-// the check a confirmed plan could be one the write refuses.
-var monthlyAmountPattern = regexp.MustCompile(`^[0-9]{1,50}(\.[0-9]{1,36})?$`)
+// amountPattern repeats the backend's rule for an amount. Other tools leave
+// amounts to the backend, but an RPC with no dry run needs the check here:
+// without it a confirmed plan could be one the write refuses.
+var amountPattern = regexp.MustCompile(`^[0-9]{1,50}(\.[0-9]{1,36})?$`)
+
+func positiveAmount(s string) bool {
+	return amountPattern.MatchString(s) && strings.Trim(s, "0.") != ""
+}
+
+// sameDecimal compares two plain decimals by value: "10" and "10.00" are one.
+func sameDecimal(a, b string) bool {
+	x, okX := new(big.Rat).SetString(a)
+	y, okY := new(big.Rat).SetString(b)
+	return okX && okY && x.Cmp(y) == 0
+}
 
 func (v manualBurnValue) validate() error {
 	if v.MonthlyAmount == "" || v.Currency == "" {
 		return errors.New("monthly_amount and currency are required together, or clear=true to remove the figure")
 	}
-	if !monthlyAmountPattern.MatchString(v.MonthlyAmount) || strings.Trim(v.MonthlyAmount, "0.") == "" {
+	if !positiveAmount(v.MonthlyAmount) {
 		return fmt.Errorf("monthly_amount %q is not a positive %s", v.MonthlyAmount, amountFormat)
 	}
 	return nil

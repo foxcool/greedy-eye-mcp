@@ -1,4 +1,4 @@
-# Spending: classifying outflows, the report, the burn and the runway (guide for LLM clients)
+# Spending: classifying outflows, the report, the burn, the forecast and the runway (guide for LLM clients)
 
 How to find out, together with the user, what the transfers out of their
 accounts were, and how to report what they spend without overstating what is
@@ -167,6 +167,32 @@ needs at least three.
 removes it (`clear=true`). The number has to come from the user. The plan shows
 the current and the new value; the old one is not kept. It needs
 `ENABLE_MUTATIONS=true` like the other write tools.
+
+## Planned expenses and the forecast
+
+A plan is a one-off expense the user expects on a day: a date, an amount, a
+currency or listed stablecoin, a category and a note. `eye_create_planned_expense`,
+`eye_update_planned_expense` and `eye_delete_planned_expense` keep the plans, and
+need `ENABLE_MUTATIONS=true`. Do not plan ordinary monthly spending: it is already
+in the burn. Every commit of a create writes a new plan; the dry run warns when
+one with the same date, amount and currency exists.
+
+`eye_get_expense_forecast` says how much money the next `months` need: the burn
+times N plus the plans of that time, at today's rates. Today is counted, the same
+day N months ahead is not.
+
+- **Never quote the total alone.** `forecast_note` names what it leaves out.
+- **`COMPLETE` does not mean that no plan is overdue.** A plan dated before today
+  is in no figure, whatever the status: read `overdue_count` and `overdue`.
+- `unvalued` lists the plans of the period whose currency has no rate today. The
+  total is short of them, so more is needed than it says.
+- `BURN_UNKNOWN` comes with no total. The planned part is still given, and it is
+  not the money needed.
+- The total inherits the doubts of the burn: report `burn.burn_note` with it.
+
+When a plan happens, classify its outflow as `one_off`, which keeps it out of the
+burn, and delete the plan. Nothing links the two. When it was not paid in time,
+move its date.
 
 ## Reporting the runway
 

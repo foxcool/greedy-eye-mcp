@@ -117,6 +117,11 @@ Read-only by default. Names are namespaced with `eye_`.
 - `eye_get_burn` (what a month costs: the observed average and the figure set by
   hand, with the covered months, the unclassified share and the accounts whose
   spending is not seen; `UNKNOWN` when too few months are covered)
+- `eye_list_planned_expenses` (the one-off expenses the user expects, with the
+  overdue ones marked)
+- `eye_get_expense_forecast` (money needed for the next N months: burn times N
+  plus the planned expenses; names the overdue plans and the plans with no rate,
+  which no total includes, and gives no total when the burn is unknown)
 - `eye_get_runway` (how many months the liquid money lasts: with the income,
   without it, and on the stable part alone; a length that cannot be stated has a
   status and a reason and no number)
@@ -188,8 +193,9 @@ deletes the source row. Derivatives with their own rate or risk (staked or
 wrapped coins, LP tokens) must not be linked.
 
 The gate also adds the **spending** tools, which record what the owner says a
-transfer out of their accounts was and what they spend. All four plan under
-`dry_run=true` by default; the flow is in [docs/expenses.md](docs/expenses.md):
+transfer out of their accounts was, what they spend and what they expect to
+spend. All of them plan under `dry_run=true` by default; the flow is in
+[docs/expenses.md](docs/expenses.md):
 
 - `eye_classify_outflows` — mark outflows as spending under a category, a
   one-off spend, a transfer to an own account, or a duplicate.
@@ -198,6 +204,8 @@ transfer out of their accounts was and what they spend. All four plan under
   sync can see.
 - `eye_set_manual_burn` — set or clear the monthly spending figure chosen by
   hand. It writes that one setting only; there is no general settings writer.
+- `eye_create_planned_expense`, `eye_update_planned_expense`,
+  `eye_delete_planned_expense` — keep the one-off expenses the forecast counts.
 
 Money-moving operations (`ExecuteRule`, trading, withdrawals) are intentionally
 not exposed. See `AGENTS.md`.
