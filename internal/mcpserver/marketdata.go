@@ -165,22 +165,33 @@ func registerMarketDataTools(s *server.MCPServer, c *backend.Clients) {
 }
 
 // registerFetchExternalPrices is gated behind ENABLE_MUTATIONS with the write
-// tools: a fetch spends the backend's provider quota and writes price rows, and
-// it has no dry_run, so it cannot be offered as a read.
+// tools: a fetch spends the backend's provider quota and writes price rows.
 func registerFetchExternalPrices(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
 		mcp.NewTool("eye_fetch_external_prices",
 			writeTool(false, false),
 			mcp.WithDescription("Refresh prices from external sources (CoinGecko, Binance) and store them. "+
 				"A data-refresh action: it writes prices but moves no funds. "+
-				"Defaults to all assets and all configured sources."),
+				"Defaults to all assets and all configured sources. It spends provider quota, also "+
+				"of a source whose plan is spent when assets are asked for by name. Only an administrator may fetch. "+
+				"dry_run defaults to true and asks no provider: it names the sources and assets and how much is due. "+
+				"It CANNOT say how many requests the fetch spends or what prices come back, because the backend has no "+
+				"dry run for it; tell the user so, and repeat with dry_run=false after they confirm."),
 			mcp.WithArray("asset_ids", mcp.Description("Limit to these asset UUIDs (default: all)."), mcp.WithStringItems()),
 			mcp.WithArray("source_ids", mcp.Description("Limit to these sources, e.g. coingecko, binance (default: all)."), mcp.WithStringItems()),
+			mcp.WithBoolean("dry_run", mcp.Description("Plan without asking any provider. Defaults to true — pass false only to commit a confirmed plan.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			in := &apiv1.FetchExternalPricesRequest{
 				AssetIds:  req.GetStringSlice("asset_ids", nil),
 				SourceIds: req.GetStringSlice("source_ids", nil),
+			}
+			if req.GetBool("dry_run", true) { // default to the safe path
+				plan, err := planPriceFetch(ctx, c, in)
+				if err != nil {
+					return mcp.NewToolResultError(err.Error()), nil
+				}
+				return resultJSON(plan)
 			}
 			resp, err := c.MarketData.FetchExternalPrices(ctx, connect.NewRequest(in))
 			if err != nil {

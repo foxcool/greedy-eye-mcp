@@ -58,10 +58,13 @@ func registerMutatingTools(s *server.MCPServer, c *backend.Clients) {
 			writeTool(false, false),
 			mcp.WithDescription("Create a manual account: no connector or credentials, positions are entered "+
 				"by hand or imported via eye_import_positions. Use one account per real-world source "+
-				"(a broker, a bank, a cold wallet)."),
+				"(a broker, a bank, a cold wallet). Simulation-first: dry_run defaults to true and shows the account "+
+				"that would be created, with a warning when one has that name already; repeat with dry_run=false after "+
+				"the user confirms. Every commit creates a new account."),
 			mcp.WithString("name", mcp.Required(), mcp.Description("Account name, e.g. 'IB broker' or 'cold BTC'.")),
 			mcp.WithString("description", mcp.Description("Optional free-form description.")),
 			mcp.WithString("portfolio_id", mcp.Description("Portfolio UUID that imported holdings join by default.")),
+			mcp.WithBoolean("dry_run", mcp.Description("Plan without writing. Defaults to true — pass false only to commit a confirmed plan.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			name, err := req.RequireString("name")
@@ -74,6 +77,13 @@ func registerMutatingTools(s *server.MCPServer, c *backend.Clients) {
 				Capabilities: []string{"manual_positions"},
 				Description:  optString(req.GetString("description", "")),
 				PortfolioId:  optString(req.GetString("portfolio_id", "")),
+			}
+			if req.GetBool("dry_run", true) { // default to the safe path
+				plan, err := planManualAccount(ctx, c, account)
+				if err != nil {
+					return mcp.NewToolResultError(err.Error()), nil
+				}
+				return resultJSON(plan)
 			}
 			resp, err := c.Portfolio.CreateAccount(ctx, connect.NewRequest(&apiv1.CreateAccountRequest{Account: account}))
 			if err != nil {

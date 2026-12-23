@@ -22,10 +22,9 @@ const serverInstructions = `greedy-eye portfolio tools. Money amounts are raw in
 'decimals' field unless a *_human field is present. Write tools (when enabled)
 follow a simulation-first contract: they default to dry_run=true and return a
 plan — show the plan to the user and get explicit confirmation before repeating
-the call with dry_run=false. Three have no plan and act at once, so confirm
-with the user before calling them: eye_create_manual_account creates an account
-on every call, and eye_fetch_external_prices and eye_sync_account spend provider
-quota and write rows. Never invent amounts or symbols: ask the user when
+the call with dry_run=false. The plans of a price fetch and of an account sync
+say what would be asked and not what would change: 'cannot_say' names the gap,
+so tell the user, and that a commit spends provider quota. Never invent amounts or symbols: ask the user when
 an export is ambiguous. When a total looks wrong, suspect identity before
 arithmetic: eye_get_asset reports the bindings and signals behind an asset, and
 the triage tools repair them. eye_list_asset_candidates lists rows that may be
