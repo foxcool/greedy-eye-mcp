@@ -71,7 +71,8 @@ All configuration is via environment variables:
 | `GREEDY_EYE_BACKEND_URL`  | `http://localhost:8080`  | Base URL of the greedy-eye Connect-RPC backend.        |
 | `GREEDY_EYE_AUTH_TOKEN`   | _(empty)_                | psina personal access token, sent as `Authorization: Bearer`. Required behind psina ForwardAuth; empty for direct-to-eye dev. |
 | `BACKEND_PROTOCOL`        | `connect`                | `connect` or `grpc`.                                   |
-| `REQUEST_TIMEOUT`         | `30s`                    | Per-call timeout to the backend.                       |
+| `REQUEST_TIMEOUT`         | `30s`                    | Per-call timeout to the backend, for every call but an account sync. |
+| `SYNC_TIMEOUT`            | `4m`                     | Timeout of `eye_sync_account`, which can read a wallet's whole transfer history. The backend stops a sync by itself after 3 minutes. The MCP client may have a shorter tool timeout of its own. |
 | `ENABLE_MUTATIONS`        | `false`                  | Gate for write tools (manual accounts, batch import, asset triage, spending). |
 
 ### Minting an auth token
