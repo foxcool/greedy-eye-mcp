@@ -20,8 +20,9 @@ type Config struct {
 	// Protocol selects how we talk to the backend: "connect" (default) or "grpc".
 	// Connect works over plain HTTP/1.1; grpc requires HTTP/2 (h2c for plaintext).
 	Protocol string
-	// RequestTimeout bounds a single backend call.
+	// RequestTimeout bounds a single backend call, SyncTimeout one account sync.
 	RequestTimeout time.Duration
+	SyncTimeout    time.Duration
 	// EnableMutations gates write/execute tools (create, delete, execute-rule, ...).
 	// Off by default: an LLM-facing surface should not be able to move money
 	// or mutate state unless explicitly opted in.
@@ -43,6 +44,16 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("invalid REQUEST_TIMEOUT %q: %w", timeoutStr, err)
 	}
 	cfg.RequestTimeout = d
+
+	// The backend bounds a sync at 3 minutes on its own clock and does not stop
+	// when the caller hangs up, so the caller waits a little longer than that.
+	syncStr := getEnv("SYNC_TIMEOUT", "4m")
+	if cfg.SyncTimeout, err = time.ParseDuration(syncStr); err != nil {
+		return Config{}, fmt.Errorf("invalid SYNC_TIMEOUT %q: %w", syncStr, err)
+	}
+	if cfg.SyncTimeout <= 0 {
+		return Config{}, fmt.Errorf("invalid SYNC_TIMEOUT %q: must be positive", syncStr)
+	}
 
 	switch cfg.Protocol {
 	case "connect", "grpc":

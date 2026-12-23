@@ -9,6 +9,7 @@ import (
 	"connectrpc.com/connect"
 
 	"github.com/foxcool/greedy-eye-mcp/internal/config"
+	apiv1 "github.com/foxcool/greedy-eye/api/v1"
 	apiv1connect "github.com/foxcool/greedy-eye/api/v1/apiv1connect"
 )
 
@@ -23,7 +24,11 @@ type Clients struct {
 
 // New builds the backend clients according to the configured protocol.
 func New(cfg config.Config) *Clients {
-	httpClient, opts := transport(cfg)
+	rt, opts := transport(cfg)
+	// The limits are http.Client timeouts and not context deadlines: connect would
+	// send a deadline on to the backend, and handlers would start to work under it.
+	httpClient := &http.Client{Transport: rt, Timeout: cfg.RequestTimeout}
+	syncClient := &http.Client{Transport: rt, Timeout: cfg.SyncTimeout}
 	base := strings.TrimRight(cfg.BackendURL, "/")
 
 	if cfg.AuthToken != "" {
@@ -32,7 +37,10 @@ func New(cfg config.Config) *Clients {
 
 	return &Clients{
 		MarketData: apiv1connect.NewMarketDataServiceClient(httpClient, base, opts...),
-		Portfolio:  apiv1connect.NewPortfolioServiceClient(httpClient, base, opts...),
+		Portfolio: portfolioClient{
+			PortfolioServiceClient: apiv1connect.NewPortfolioServiceClient(httpClient, base, opts...),
+			sync:                   apiv1connect.NewPortfolioServiceClient(syncClient, base, opts...),
+		},
 		Automation: apiv1connect.NewAutomationServiceClient(httpClient, base, opts...),
 		Analytics:  apiv1connect.NewAnalyticsServiceClient(httpClient, base, opts...),
 		Settings:   apiv1connect.NewSettingsServiceClient(httpClient, base, opts...),
@@ -52,25 +60,37 @@ func authInterceptor(token string) connect.UnaryInterceptorFunc {
 	}
 }
 
-// transport returns an HTTP client and connect options suited to the protocol.
-//
-//   - "connect" (default): plain http.Client, Connect protocol over HTTP/1.1.
-//   - "grpc" over https://: standard http.Client negotiates HTTP/2 via ALPN.
-//   - "grpc" over http://:  needs an explicit h2c (cleartext HTTP/2) transport.
-func transport(cfg config.Config) (connect.HTTPClient, []connect.ClientOption) {
-	if cfg.Protocol == "grpc" {
-		opts := []connect.ClientOption{connect.WithGRPC()}
-		if strings.HasPrefix(cfg.BackendURL, "http://") {
-			return h2cClient(), opts
-		}
-		return &http.Client{Timeout: cfg.RequestTimeout}, opts
-	}
-	return &http.Client{Timeout: cfg.RequestTimeout}, nil
+// portfolioClient gives an account sync its own time limit. A sync can read a
+// wallet's whole transfer history, by a request or by going on with one asked
+// for earlier, so every sync gets the long limit and nothing else does.
+type portfolioClient struct {
+	apiv1connect.PortfolioServiceClient
+	sync apiv1connect.PortfolioServiceClient
 }
 
-// h2cClient dials cleartext HTTP/2 (h2c) for plaintext gRPC backends.
-func h2cClient() *http.Client {
+func (c portfolioClient) SyncAccount(ctx context.Context, req *connect.Request[apiv1.SyncAccountRequest]) (*connect.Response[apiv1.SyncAccountResponse], error) {
+	return c.sync.SyncAccount(ctx, req)
+}
+
+// transport returns the HTTP transport and connect options suited to the protocol.
+//
+//   - "connect" (default): plain transport, Connect protocol over HTTP/1.1.
+//   - "grpc" over https://: the plain transport negotiates HTTP/2 via ALPN.
+//   - "grpc" over http://:  needs an explicit h2c (cleartext HTTP/2) transport.
+func transport(cfg config.Config) (http.RoundTripper, []connect.ClientOption) {
+	if cfg.Protocol != "grpc" {
+		return http.DefaultTransport, nil
+	}
+	opts := []connect.ClientOption{connect.WithGRPC()}
+	if strings.HasPrefix(cfg.BackendURL, "http://") {
+		return h2cTransport(), opts
+	}
+	return http.DefaultTransport, opts
+}
+
+// h2cTransport dials cleartext HTTP/2 (h2c) for plaintext gRPC backends.
+func h2cTransport() *http.Transport {
 	protocols := new(http.Protocols)
 	protocols.SetUnencryptedHTTP2(true)
-	return &http.Client{Transport: &http.Transport{Protocols: protocols}}
+	return &http.Transport{Protocols: protocols}
 }
