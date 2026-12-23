@@ -34,6 +34,7 @@ var (
 		"eye_get_runway":                 readHints,
 		"eye_list_assets":                readHints,
 		"eye_get_asset":                  readHints,
+		"eye_list_asset_candidates":      readHints,
 		"eye_get_latest_price":           readHints,
 		"eye_list_price_history":         readHints,
 		"eye_get_sweep_schedule":         readHints,
@@ -49,6 +50,7 @@ var (
 		"eye_fetch_external_prices":   {},
 		"eye_create_expense_category": {idempotent: true},
 		"eye_import_outflow":          {},
+		"eye_link_asset":              {idempotent: true},
 
 		// Writes that delete or overwrite existing state.
 		"eye_import_positions":     {destructive: true},
@@ -59,6 +61,7 @@ var (
 		"eye_set_asset_verdict":    {destructive: true, idempotent: true},
 		"eye_delete_holding":       {destructive: true, idempotent: true},
 		"eye_merge_assets":         {destructive: true},
+		"eye_unlink_asset":         {destructive: true, idempotent: true},
 		"eye_classify_outflows":    {destructive: true, idempotent: true},
 	}
 )

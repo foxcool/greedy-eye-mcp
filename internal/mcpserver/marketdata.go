@@ -40,7 +40,10 @@ func registerMarketDataTools(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
 		mcp.NewTool("eye_get_asset",
 			readOnlyTool(),
-			mcp.WithDescription("Get a single asset by its ID."),
+			mcp.WithDescription("Get a single asset by its ID. Shows its place in an asset link: a member names its "+
+				"canonical asset in `underlying`, a canonical asset lists the rows linked to it in `members`. "+
+				"`link_note` says which it is, and when the linked rows may not have been loaded; report that as "+
+				"unknown, not as no members."),
 			mcp.WithString("id", mcp.Required(), mcp.Description("Asset UUID.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -52,7 +55,7 @@ func registerMarketDataTools(s *server.MCPServer, c *backend.Clients) {
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			return resultProto(resp.Msg)
+			return resultProtoWith(resp.Msg, map[string]any{"link_note": assetLinkNote(resp.Msg)})
 		},
 	)
 
