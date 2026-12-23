@@ -1,7 +1,6 @@
 package mcpserver
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/foxcool/greedy-eye-mcp/internal/backend"
@@ -21,23 +20,17 @@ var writeToolNames = []string{
 	"eye_set_manual_burn",
 }
 
-// The instructions promise dry_run=true by default and name the write tools
-// that act at once. A write tool without a dry_run parameter that the text does
-// not name turns a client's "first call is a plan" into a real write.
-func TestInstructionsNameEveryWriteToolWithoutDryRun(t *testing.T) {
+// The instructions promise dry_run=true by default. A write tool without a
+// dry_run parameter turns a client's "first call is a plan" into a real write.
+func TestEveryWriteToolHasDryRun(t *testing.T) {
 	on := New(config.Config{EnableMutations: true}, &backend.Clients{}).ListTools()
 	for _, name := range writeToolNames {
 		st, ok := on[name]
 		if !ok {
 			t.Fatalf("%s missing with mutations on", name)
 		}
-		_, hasDryRun := st.Tool.InputSchema.Properties["dry_run"]
-		named := strings.Contains(serverInstructions, name)
-		if !hasDryRun && !named {
-			t.Errorf("%s has no dry_run but the instructions do not name it as acting at once", name)
-		}
-		if hasDryRun && named {
-			t.Errorf("%s has dry_run but the instructions name it as acting at once", name)
+		if _, ok := st.Tool.InputSchema.Properties["dry_run"]; !ok {
+			t.Errorf("%s has no dry_run", name)
 		}
 	}
 }

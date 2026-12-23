@@ -41,7 +41,8 @@ read tools are registered).
   source if there is one.
 - Otherwise `eye_create_manual_account` with a recognizable name
   ("IB broker", "cold BTC"), optionally a `portfolio_id` so imported
-  holdings join a portfolio by default.
+  holdings join a portfolio by default. It plans first too; commit with
+  `dry_run=false`.
 
 ### 2. Parse the export
 

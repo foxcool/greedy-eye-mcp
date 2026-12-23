@@ -289,7 +289,7 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 
 // registerSyncAccount is gated behind ENABLE_MUTATIONS with the write tools: a
 // sync calls the account's provider and upserts assets and holdings (and can
-// create accounts for a broker credential), with no dry_run.
+// create accounts for a broker credential).
 func registerSyncAccount(s *server.MCPServer, c *backend.Clients) {
 	s.AddTool(
 		mcp.NewTool("eye_sync_account",
@@ -309,20 +309,31 @@ func registerSyncAccount(s *server.MCPServer, c *backend.Clients) {
 				"A wallet sync also continues the wallet's transfer history in the ledger once it was "+
 				"asked for: backfill_ledger=true starts it from the first block on every chain the "+
 				"wallet holds. That full read spends far more provider quota than a balance read, so "+
-				"confirm it with the user first; a long history is finished by the syncs that follow."),
+				"confirm it with the user first; a long history is finished by the syncs that follow, so a "+
+				"plain sync of such a wallet spends that quota too. Every sync also requests the prices of the assets it "+
+				"found, which spends the quota of the price sources. "+
+				"dry_run defaults to true and asks no provider: it names the account, its type and how many holdings it "+
+				"has now. It CANNOT say which holdings would change, because only the provider knows and the backend has "+
+				"no dry run for a sync; tell the user so, and repeat with dry_run=false after they confirm."),
 			mcp.WithString("account_id", mcp.Required(), mcp.Description("Account UUID to sync.")),
 			mcp.WithBoolean("backfill_ledger", mcp.Description("Wallet accounts only: start reading the transfer "+
 				"history into the ledger from the first block. Defaults to false.")),
+			mcp.WithBoolean("dry_run", mcp.Description("Plan without asking the provider. Defaults to true — pass false only to commit a confirmed plan.")),
 		),
 		func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			accountID, err := req.RequireString("account_id")
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
-			resp, err := c.Portfolio.SyncAccount(ctx, connect.NewRequest(&apiv1.SyncAccountRequest{
-				AccountId:      accountID,
-				BackfillLedger: req.GetBool("backfill_ledger", false),
-			}))
+			in := &apiv1.SyncAccountRequest{AccountId: accountID, BackfillLedger: req.GetBool("backfill_ledger", false)}
+			if req.GetBool("dry_run", true) { // default to the safe path
+				plan, err := planSync(ctx, c, in)
+				if err != nil {
+					return mcp.NewToolResultError(err.Error()), nil
+				}
+				return resultJSON(plan)
+			}
+			resp, err := c.Portfolio.SyncAccount(ctx, connect.NewRequest(in))
 			if err != nil {
 				return mcp.NewToolResultError(err.Error()), nil
 			}
