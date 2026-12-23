@@ -38,6 +38,8 @@ var (
 		"eye_get_latest_price":           readHints,
 		"eye_list_price_history":         readHints,
 		"eye_get_sweep_schedule":         readHints,
+		"eye_get_yield_rates":            readHints,
+		"eye_get_yield_alerts":           readHints,
 		"eye_get_heatmap":                readHints,
 		"eye_list_rules":                 readHints,
 		"eye_get_rule":                   readHints,

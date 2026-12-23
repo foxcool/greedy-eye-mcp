@@ -168,7 +168,8 @@ func registerSetAssetVerdict(s *server.MCPServer, c *backend.Clients) {
 			mcp.WithDescription("Set the identity verdict on an asset by hand. A user verdict is TERMINAL: "+
 				"rescoring never overwrites it, so this ends the automatic judgement rather than nudging it. "+
 				"scam and impersonation quarantine the asset — every holding of it leaves every total, on all "+
-				"surfaces. legit and suspect do not quarantine. "+
+				"surfaces. legit and suspect do not quarantine, and setting one of them on a quarantined asset returns "+
+				"its holdings to the totals at once. "+
 				"Simulation-first: dry_run defaults to true and answers with the current verdict, what the new "+
 				"one changes, and how many holdings are affected; show that and repeat with dry_run=false. "+
 				"This is NOT the tool for a counterfeit that stole a real ticker — quarantining there marks "+
@@ -388,8 +389,9 @@ func planVerdict(ctx context.Context, c *backend.Clients, asset *apiv1.Asset, ve
 				"merged into this asset by a wrong binding.", total)
 	} else if isQuarantineVerdict(current) && excluded > 0 {
 		plan["holdings_effect"] = fmt.Sprintf(
-			"Withdrawing the quarantine does NOT release the %d holding(s) already excluded by it: the "+
-				"excluded flag only rises. They stay out of every total until each is included by hand.",
+			"%d holding(s) are out of the totals now. Those the quarantine keeps out return to every total at once, "+
+				"without a sync, and the totals change. One that a person excluded, or that a provider flagged on the "+
+				"holder's wallet, stays out; the backend does not say here which those are.",
 			excluded)
 	}
 	return plan, nil
@@ -402,7 +404,7 @@ func verdictEffect(current, next string) string {
 	case isQuarantineVerdict(next) && !isQuarantineVerdict(current):
 		return "Quarantines the asset: its holdings are excluded from every total."
 	case !isQuarantineVerdict(next) && isQuarantineVerdict(current):
-		return "Withdraws the quarantine. New holdings are no longer excluded; already-excluded rows are not released."
+		return "Withdraws the quarantine: the holdings it kept out return to every total at once."
 	case isQuarantineVerdict(next):
 		return "Stays quarantined; the label changes."
 	default:
@@ -413,8 +415,8 @@ func verdictEffect(current, next string) string {
 // verdictCommitNote is the after-the-fact half of verdictEffect.
 func verdictCommitNote(previous, next string) string {
 	if !isQuarantineVerdict(next) && isQuarantineVerdict(previous) {
-		return "Quarantine withdrawn. Holdings already excluded by it were NOT released — the excluded " +
-			"flag only rises. Check the asset's holdings and include the genuine ones by hand."
+		return "Quarantine withdrawn: the holdings it kept out are back in every total. One that a person excluded, " +
+			"or that a provider flagged on the holder's wallet, is still out; eye_list_holdings shows it as excluded."
 	}
 	if isQuarantineVerdict(next) {
 		return "Asset quarantined: its holdings are now out of every total."
@@ -514,7 +516,8 @@ func registerMergeAssets(s *server.MCPServer, c *backend.Clients) {
 			writeTool(true, false),
 			mcp.WithDescription("Fold a duplicate catalogue asset (source) into the asset it duplicates (target): "+
 				"holdings, ledger legs, prices, external refs, risk flags, automation rules and asset links that name "+
-				"source move to target, and source is deleted. Target keeps its name, tags and verdict. IRREVERSIBLE "+
+				"source move to target, and source is deleted. Planned expenses in source move too, and no count shows them. "+
+				"Target keeps its name, tags and verdict. IRREVERSIBLE "+
 				"once committed. Simulation-first: dry_run defaults to true and returns the counts the commit would "+
 				"move and drop; show them and repeat with dry_run=false only after the user confirms. A count that is "+
 				"absent is zero. Of the link counts, members_repointed is how many assets linked to source now link "+

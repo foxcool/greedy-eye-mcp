@@ -97,6 +97,14 @@ Read-only by default. Names are namespaced with `eye_`.
   real thing, with the signals for choosing between a merge and a link; paged,
   admin-only, recommends nothing)
 - `eye_get_latest_price` (adds a human-readable price), `eye_list_price_history`
+- `eye_get_yield_rates` (what DeFi pools, US Treasuries, RUONIA, OFZ and
+  corporate bonds pay per year, each with its premium over the risk-free rate of
+  its own currency or the reason it has none; the first 10 of each kind unless
+  `limit` says otherwise. A high rate is shown as a sign of risk, and the tool
+  gives no investment advice)
+- `eye_get_yield_alerts` (rate jumps and money leaving a DeFi pool; open events,
+  or everything raised since a given time, with a count of the pools that could
+  not be measured)
 - `eye_list_portfolios`, `eye_get_portfolio`, `eye_list_accounts`, `eye_list_holdings`
 - `eye_calculate_portfolio_value` (adds a human-readable total and a `coverage_note`)
 - `eye_list_rules`, `eye_get_rule`, `eye_simulate_rule` (dry-run only)
@@ -160,7 +168,7 @@ rather than only reading one. All four plan under `dry_run=true` by default:
   backend's seed does not assign that asset an id from that source again.
 - `eye_set_asset_verdict` — set the identity verdict by hand. Terminal against
   rescoring; `scam` and `impersonation` take every holding of the asset out of
-  every total.
+  every total, and `legit` or `suspect` returns them at once.
 - `eye_delete_holding` — drop one row. Says so when the row came from sync and
   the next sync will write it back.
 - `eye_merge_assets` — fold a duplicate catalogue row into the asset it

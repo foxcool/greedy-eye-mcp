@@ -230,3 +230,13 @@ func TestDescriptionsNameTheGapInThePlan(t *testing.T) {
 		wantAll(t, tools[name].Tool.Description, "CANNOT say", "backend has no", "dry_run defaults to true")
 	}
 }
+
+// TestSyncPlan_BackfillReadsNoChainAgain: the plan must not promise a second
+// reading of a history the ledger already has.
+func TestSyncPlan_BackfillReadsNoChainAgain(t *testing.T) {
+	text, isErr := callWrite(t, &fakeAccounts{account: walletAccount()}, &fakeFetch{}, "eye_sync_account",
+		map[string]any{"account_id": "acc-1", "backfill_ledger": true})
+	if isErr || !strings.Contains(text, "is not read again") {
+		t.Errorf("plan = %s", text)
+	}
+}

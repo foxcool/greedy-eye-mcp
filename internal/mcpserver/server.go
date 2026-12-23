@@ -43,6 +43,7 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	// Read-only tools are always registered.
 	registerVersionTool(s)
 	registerMarketDataTools(s, clients)
+	registerYieldTools(s, clients)
 	registerAssetCandidates(s, clients)
 	registerPortfolioTools(s, clients)
 	registerLedgerTools(s, clients)

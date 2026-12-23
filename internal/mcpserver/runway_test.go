@@ -313,3 +313,18 @@ func TestRunwayDescriptionWarns(t *testing.T) {
 		}
 	}
 }
+
+// TestGetRunway_SkippedMovements: spending the ledger lacks makes a length too
+// long, but only when the burn is the observed one.
+func TestGetRunway_SkippedMovements(t *testing.T) {
+	resp := testRunway()
+	resp.Burn.SkippedMovements = 2
+	const want = "misses 2 outgoing movements that the ledger could not record, so the lengths may be too long"
+	if note := runwayNote(resp, "USD"); !strings.Contains(note, want) {
+		t.Errorf("note = %s", note)
+	}
+	resp.Burn.Source = apiv1.BurnSource_BURN_SOURCE_MANUAL
+	if note := runwayNote(resp, "USD"); strings.Contains(note, "misses 2") {
+		t.Errorf("a figure set by hand misses nothing: %s", note)
+	}
+}

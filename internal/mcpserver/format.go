@@ -392,7 +392,7 @@ func syncNote(resp *apiv1.SyncAccountResponse) string {
 	}
 
 	parts := []string{fmt.Sprintf(
-		"Wrote %d holding(s) and zeroed %d; %d asset(s) upserted.",
+		"Wrote or confirmed %d holding(s) and zeroed %d; %d asset(s) upserted.",
 		resp.GetHoldingsUpserted(), resp.GetHoldingsZeroed(), resp.GetAssetsUpserted())}
 
 	if n := resp.GetPositionsSkipped(); n > 0 {

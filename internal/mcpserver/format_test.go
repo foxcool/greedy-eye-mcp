@@ -352,7 +352,7 @@ func TestSyncNote_ZeroSkipsAreSpoken(t *testing.T) {
 		HoldingsZeroed:   3,
 	})
 
-	for _, want := range []string{"Wrote 42 holding(s)", "zeroed 3", "12 asset(s)", "No position was skipped"} {
+	for _, want := range []string{"Wrote or confirmed 42 holding(s)", "zeroed 3", "12 asset(s)", "No position was skipped"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("sync note must contain %q, got: %s", want, note)
 		}
