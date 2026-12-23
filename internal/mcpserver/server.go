@@ -28,7 +28,8 @@ on every call, and eye_fetch_external_prices and eye_sync_account spend provider
 quota and write rows. Never invent amounts or symbols: ask the user when
 an export is ambiguous. When a total looks wrong, suspect identity before
 arithmetic: eye_get_asset reports the bindings and signals behind an asset, and
-the triage tools repair them.`
+the triage tools repair them. eye_list_asset_candidates lists rows that may be
+the same real thing; whether to merge, link or leave a pair is the user's choice.`
 
 // New builds an MCP server and registers the tool set. The caller drives it over
 // a transport (stdio).
@@ -43,6 +44,7 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	// Read-only tools are always registered.
 	registerVersionTool(s)
 	registerMarketDataTools(s, clients)
+	registerAssetCandidates(s, clients)
 	registerPortfolioTools(s, clients)
 	registerLedgerTools(s, clients)
 	registerExpenseTools(s, clients)
@@ -54,12 +56,13 @@ func New(cfg config.Config, clients *backend.Clients) *server.MCPServer {
 	// Mutating tools are opt-in: they write accounts, assets, holdings,
 	// transaction history and expense classifications, and they repair catalogue
 	// identity. Everything that can destroy or hide existing data — the imports,
-	// the triage tools and the classification of outflows — defaults to
+	// the triage and link tools and the classification of outflows — defaults to
 	// dry_run=true and commits only on an explicit dry_run=false after the plan
 	// is confirmed.
 	if cfg.EnableMutations {
 		registerMutatingTools(s, clients)
 		registerTriageTools(s, clients)
+		registerAssetLinkTools(s, clients)
 		registerExpenseWriteTools(s, clients)
 		registerSpendingWriteTools(s, clients)
 		registerFetchExternalPrices(s, clients)

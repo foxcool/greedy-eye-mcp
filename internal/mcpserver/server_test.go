@@ -15,6 +15,7 @@ var writeToolNames = []string{
 	"eye_import_positions", "eye_import_transactions",
 	"eye_reset_sweep_schedule", "eye_unbind_asset_ref",
 	"eye_set_asset_verdict", "eye_delete_holding", "eye_merge_assets",
+	"eye_link_asset", "eye_unlink_asset",
 	"eye_fetch_external_prices", "eye_sync_account",
 	"eye_classify_outflows", "eye_create_expense_category", "eye_import_outflow",
 	"eye_set_manual_burn",

@@ -526,9 +526,10 @@ func registerMergeAssets(s *server.MCPServer, c *backend.Clients) {
 				"when an automation rule names both. Asset links add three refusals: target is linked to a third asset "+
 				"while source has members of its own; source has members and target or one of them carries a scam or "+
 				"impersonation verdict; source is linked to a third asset and target cannot take that link over (it is "+
-				"linked elsewhere, has members, or either side carries such a verdict). No tool here changes links, so "+
-				"report such a refusal to the user. Use eye_get_asset on both first: merging two real instruments "+
-				"cannot be undone."),
+				"linked elsewhere, has members, or either side carries such a verdict). Report such a refusal "+
+				"to the user; eye_unlink_asset removes a link that causes one, if they agree. For the same thing in "+
+				"another place rather than a duplicate, use eye_link_asset, which can be undone. Use eye_get_asset on "+
+				"both first: merging two real instruments cannot be undone."),
 			mcp.WithString("source_id", mcp.Required(), mcp.Description("UUID of the duplicate; it is deleted.")),
 			mcp.WithString("target_id", mcp.Required(), mcp.Description("UUID of the asset that survives.")),
 			mcp.WithString("expected_source_symbol", mcp.Required(), mcp.Description(

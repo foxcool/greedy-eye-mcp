@@ -90,6 +90,11 @@ long-lived **personal access token** and put the returned `psn_...` secret in
 Read-only by default. Names are namespaced with `eye_`.
 
 - `eye_list_assets` (filter by `identity_verdict` to review the scam-filter quarantine), `eye_get_asset`
+  (names the canonical asset of a linked row and the members of a canonical one in
+  `underlying`, `members` and `link_note`)
+- `eye_list_asset_candidates` (pairs of same-symbol assets that may be the same
+  real thing, with the signals for choosing between a merge and a link; paged,
+  admin-only, recommends nothing)
 - `eye_get_latest_price` (adds a human-readable price), `eye_list_price_history`
 - `eye_list_portfolios`, `eye_get_portfolio`, `eye_list_accounts`, `eye_list_holdings`
 - `eye_calculate_portfolio_value` (adds a human-readable total and a `coverage_note`)
@@ -167,6 +172,18 @@ Unbinding and a verdict are deliberately separate actions. A verdict subtracts
 the whole asset everywhere; unbinding says one contract is not that asset and
 leaves the genuine one alone. Offering them as one control would either hide
 real money or leave counterfeit money counted.
+
+Two more tools relate rows without folding them, also under `dry_run=true` by
+default:
+
+- `eye_link_asset` — say that an asset is the same real thing as a canonical
+  asset, 1:1: a bridged or pegged copy, a listing on another venue. The backend
+  refuses a chain of links and a row under a scam or impersonation verdict.
+- `eye_unlink_asset` — remove that link.
+
+A link never moves holdings, prices or verdicts and can be undone; a merge
+deletes the source row. Derivatives with their own rate or risk (staked or
+wrapped coins, LP tokens) must not be linked.
 
 The gate also adds the **spending** tools, which record what the owner says a
 transfer out of their accounts was and what they spend. All four plan under

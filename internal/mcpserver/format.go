@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"strings"
@@ -50,6 +51,24 @@ func resultProtoWith(msg proto.Message, extra map[string]any) (*mcp.CallToolResu
 		}
 		m[k] = v
 	}
+	return resultJSON(m)
+}
+
+// resultProtoExplicit is resultProtoWith for a response whose zero values are
+// answers: a false, an empty list or an empty page token is printed instead of
+// left out. An unset optional field stays absent.
+func resultProtoExplicit(msg proto.Message, extra map[string]any) (*mcp.CallToolResult, error) {
+	opts := protoJSON
+	opts.EmitUnpopulated = true
+	raw, err := opts.Marshal(msg)
+	if err != nil {
+		return mcp.NewToolResultError(fmt.Sprintf("failed to encode response: %v", err)), nil
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return mcp.NewToolResultError(fmt.Sprintf("failed to encode response: %v", err)), nil
+	}
+	maps.Copy(m, extra)
 	return resultJSON(m)
 }
 
