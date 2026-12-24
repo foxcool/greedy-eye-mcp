@@ -56,7 +56,7 @@ Only read-only / non-mutating tools are registered by default.
 `eye_import_positions`, `eye_import_transactions` — see
 `internal/mcpserver/mutating.go`), the asset triage tools (`triage.go`), the
 asset link tools (`links.go`) and the spending tools (`expense.go`,
-`spending.go`). Their contract is simulation-first: import tools default to `dry_run=true`, and the plan must be confirmed by the
+`spending.go`, `planned.go`). Their contract is simulation-first: import tools default to `dry_run=true`, and the plan must be confirmed by the
 user before a commit call with `dry_run=false`.
 
 `ExecuteRule` and anything else that can trigger real trades or withdrawals is
