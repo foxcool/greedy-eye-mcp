@@ -25,10 +25,12 @@ import (
 const burnSettingKey = "burn.v1"
 
 // crossChainSwapWarning is the known flaw of every spending figure: the backend
-// cannot tell that two events on two chains are one swap.
-const crossChainSwapWarning = "Known flaw: a cross-chain swap is an outflow on one chain and an unrelated inflow on " +
-	"another, so it counts as spending until the outflow is marked own_transfer. A close time and value do not " +
-	"prove that two events are a pair: ask the user."
+// guesses which outflows came back on another chain, and counts them until the
+// user has confirmed it.
+const crossChainSwapWarning = "Known flaw: a cross-chain swap leaves on one chain and comes back on another, so it counts " +
+	"as spending until the outflow is marked own_transfer. `possible_swaps` in eye_spending_report and eye_get_burn is " +
+	"the backend's guess of how much that is; it is INSIDE the sums, and when it is absent nobody looked. No tool here " +
+	"names the pairs. A close time and value do not prove that two events are a pair: ask the user."
 
 // parRule is the one assumption behind the values: what the backend does with a
 // stablecoin it has no price for.
@@ -50,8 +52,9 @@ func registerSpendingTools(s *server.MCPServer, c *backend.Clients) {
 				"accounts. Transfers between their own accounts, duplicates and fees are not in it. Outflows nobody "+
 				"has classified ARE in the sum, in a row of their own (`unclassified`), because an exchange deposit "+
 				"or an own transfer looks the same until the user says what it was. Report `spending_note` with the "+
-				"total: it gives the unclassified part, what is valued at par, the outflows with no price, which are "+
-				"in no value, and whether portfolios excluded from totals are counted. "+
+				"total: it gives the unclassified part, what may be the user's own money, what is valued at par, the outflows with no price, which are "+
+				"in no value, the outgoing movements the ledger could not record, which are in no row, and whether "+
+				"portfolios excluded from totals are counted. "+
 				parRule+" "+
 				"The report does not know what it cannot see: a month whose transfer history was not read looks "+
 				"cheap, not incomplete. eye_get_burn says which months are covered and whose spending nobody reads. "+
@@ -82,7 +85,8 @@ func registerSpendingTools(s *server.MCPServer, c *backend.Clients) {
 				"which applies whenever it is set. `source` names the one that applies: OBSERVED, MANUAL or UNKNOWN. "+
 				"NEVER quote a burn alone. Give with it the number of covered months, the share nobody has "+
 				"classified (it counts as spending, so a high share means the burn is overstated) and the accounts "+
-				"in `unread`, whose spending is missing from it. `burn_note` says all of this: report it. "+
+				"in `unread`, whose spending is missing from it, as are `skipped_movements`, which the ledger could not "+
+				"record. `burn_note` says all of this: report it. "+
 				"UNKNOWN is an answer. It is not an error and not zero: say that the burn is unknown and why, and do "+
 				"not work one out from the months. A month that is not covered is left out of the average with its "+
 				"`gaps`, and its value is incomplete. "+
@@ -205,9 +209,40 @@ func spendingExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetSpen
 		"spending_note":            spendingNote(resp, currency, unvaluedEvents),
 	}
 	addPar(extras, "", resp.GetParEvents(), resp.GetParValue(), vd)
+	addPossibleSwaps(extras, resp.GetPossibleSwaps(), vd)
 	addUnvalued(extras, resp.GetUnvalued())
 	addNamesNote(extras, failed)
 	return extras
+}
+
+// addPossibleSwaps replaces the raw `possible_swaps` with one in currency units,
+// a count of zero included. Without the search there is nothing to replace, and
+// the field stays absent.
+func addPossibleSwaps(out map[string]any, swaps *apiv1.PossibleSwaps, decimals uint32) {
+	if swaps == nil {
+		return
+	}
+	out["possible_swaps"] = map[string]any{
+		"events": swaps.GetEvents(), "value_human": scaledDecimal(swaps.GetValue(), decimals), "unvalued_events": swaps.GetUnvaluedEvents(),
+	}
+}
+
+// possibleSwapsPhrase says how much of the spending of a period may be the
+// user's own money. Empty when the backend looked and found none.
+func possibleSwapsPhrase(swaps *apiv1.PossibleSwaps, decimals uint32, currency, period string) string {
+	if swaps == nil {
+		return "The backend did not look for cross-chain swaps, so nothing says how much of this spending may be the user's own money."
+	}
+	if swaps.GetEvents() == 0 {
+		return ""
+	}
+	phrase := fmt.Sprintf("%s %s of the spending of %s MAY BE THE USER'S OWN MONEY (%s): something of about the same worth came to "+
+		"them on another chain soon after. It is a guess, so it is still counted; ask the user.",
+		scaledDecimal(swaps.GetValue(), decimals), currency, period, plural(int(swaps.GetEvents()), "outflow"))
+	if n := swaps.GetUnvaluedEvents(); n > 0 {
+		phrase += fmt.Sprintf(" %d of these have a movement with no price, which adds nothing.", n)
+	}
+	return phrase
 }
 
 // addPar adds what rests on stablecoins valued at par; nothing does when there
@@ -237,6 +272,9 @@ func spendingNote(resp *apiv1.GetSpendingReportResponse, currency string, unvalu
 		parts = append(parts, fmt.Sprintf("%s %s of the total rests on %d outflow(s) of stablecoins valued at par, "+
 			"for want of a price near their date; it is overstated if a coin had lost its peg then.",
 			scaledDecimal(resp.GetParValue(), resp.GetValueDecimals()), currency, n))
+	}
+	if s := possibleSwapsPhrase(resp.GetPossibleSwaps(), resp.GetValueDecimals(), currency, "this period"); s != "" {
+		parts = append(parts, s)
 	}
 	if unvaluedEvents > 0 {
 		parts = append(parts, fmt.Sprintf("%d outflow(s) have a movement with no price near their date, which is in no value here.", unvaluedEvents))
@@ -337,6 +375,12 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 			month["unvalued_events"] = m.GetUnvaluedEvents()
 		}
 		addPar(month, "", m.GetParEvents(), m.GetParValue(), vd)
+		if m.GetSkippedMovements() > 0 {
+			month["skipped_movements"] = m.GetSkippedMovements()
+		}
+		if m.GetPossibleSwaps().GetEvents() > 0 {
+			addPossibleSwaps(month, m.GetPossibleSwaps(), vd)
+		}
 		months = append(months, month)
 	}
 	extras := map[string]any{
@@ -354,11 +398,13 @@ func burnExtras(ctx context.Context, c *backend.Clients, resp *apiv1.GetBurnResp
 func addBurnFigures(extras map[string]any, resp *apiv1.GetBurnResponse) {
 	vd := resp.GetValueDecimals()
 	addUnvalued(extras, resp.GetUnvalued())
+	addPossibleSwaps(extras, resp.GetPossibleSwaps(), vd)
 	for key, value := range map[string]*string{
-		"monthly_value_human":               resp.MonthlyValue,
-		"observed_monthly_value_human":      resp.ObservedMonthlyValue,
-		"observed_unclassified_value_human": resp.ObservedUnclassifiedValue,
-		"manual_monthly_value_human":        resp.ManualMonthlyValue,
+		"monthly_value_human":                resp.MonthlyValue,
+		"observed_monthly_value_human":       resp.ObservedMonthlyValue,
+		"observed_unclassified_value_human":  resp.ObservedUnclassifiedValue,
+		"manual_monthly_value_human":         resp.ManualMonthlyValue,
+		"observed_possible_swap_value_human": resp.ObservedPossibleSwapValue,
 	} {
 		if value != nil {
 			extras[key] = scaledDecimal(*value, vd)
@@ -408,6 +454,15 @@ func burnNote(resp *apiv1.GetBurnResponse, currency, unread string) string {
 	} else {
 		parts = append(parts, fmt.Sprintf("No observed average: %s. Covered months: %d of %d.",
 			resp.GetObservedUnknownReason(), resp.GetCoveredMonths(), len(resp.GetMonths())))
+	}
+
+	period := fmt.Sprintf("the last %d complete months", len(resp.GetMonths()))
+	if s := possibleSwapsPhrase(resp.GetPossibleSwaps(), vd, currency, period); s != "" {
+		parts = append(parts, s)
+		if resp.GetPossibleSwaps() != nil && resp.ObservedPossibleSwapValue != nil {
+			parts = append(parts, fmt.Sprintf("%s %s a month of the observed average rests on it.",
+				scaledDecimal(resp.GetObservedPossibleSwapValue(), vd), currency))
+		}
 	}
 
 	var uncovered []string

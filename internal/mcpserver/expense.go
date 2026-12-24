@@ -101,7 +101,8 @@ func registerExpenseWriteTools(s *server.MCPServer, c *backend.Clients) {
 				"the user confirms. Report `classify_note`: items fail one by one while the rest are written, and an "+
 				"outflow to an address of another account of the owner is recorded as own_transfer whatever was "+
 				"asked. Repeating a committed call changes nothing. Classifying an event again overwrites its "+
-				"classification; it can be replaced but not withdrawn. A commit is refused while an account of the "+
+				"classification; it can be replaced but not withdrawn. Replacing the own_transfer of a swap confirmed "+
+				"elsewhere also undoes that confirmation. A commit is refused while an account of the "+
 				"owner cannot be read."),
 			mcp.WithString("classifications", mcp.Required(), mcp.Description(
 				`JSON array, at most 500 items: [{"event_id":"...","kind":"spend","category_id":"..."}, ...]. Fields: `+

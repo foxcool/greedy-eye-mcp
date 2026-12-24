@@ -30,9 +30,10 @@ Reading needs no flag. Writing requires the server to run with
      counterparty. `counterparty_note` counts the rows without one on the page.
      `warnings` says when an account could not be read, which hides its addresses
      too.
-   - *Cross-chain swaps.* This is a known flaw: such a swap is an outflow on one
-     chain and an unrelated inflow on another, and nothing links the two. A close
-     time and value do not prove that they are a pair, so ask the user.
+   - *Cross-chain swaps.* This is a known flaw: such a swap leaves on one chain
+     and comes back on another. The backend (v0.37.0) guesses how much of the
+     spending that may be, `possible_swaps`, and goes on counting it. No tool here
+     names the pairs. A close time and value do not prove a pair, so ask the user.
 
    None of these is spending, but the backend cannot tell: each stays in the list
    and **counts as spending** until it is classified. Ask the user, and when they
@@ -88,7 +89,8 @@ the user's own. A failed item does not stop the others.
 
 Repeating a committed call changes nothing. Classifying an event again
 replaces its classification; it cannot be withdrawn, so an event never becomes
-unclassified again.
+unclassified again. If a cross-chain swap was confirmed elsewhere, replacing its
+`own_transfer` undoes that confirmation too.
 
 ### 4. Record an outflow no sync can see
 
@@ -130,6 +132,12 @@ outflows still need an answer.
   missing, and all of these are listed; one nothing prices is mostly a spam
   token, so `unvalued.never_priced_count` counts them and `unvalued.never_priced`
   names only the ten with the most outflows;
+- how much **may be the user's own money** (`possible_swaps`): something of about
+  the same worth came back on another chain within 15 minutes. It is a guess and
+  stays in the total. When the field is absent nobody looked, which is not the
+  same as none;
+- how many outgoing movements the ledger **could not record**
+  (`skipped_movements`). They are in no row, so spending may be higher;
 - whether accounts of portfolios excluded from totals are counted.
 
 A month whose transfer history was not read looks cheap in this report, not
@@ -154,7 +162,8 @@ and `source` names the one that applies. The observed one averages the
 needs at least three.
 
 - **Never quote a burn alone.** Give with it the covered months, the unclassified
-  share and the accounts in `unread`, whose spending is missing. `burn_note` has
+  share, the accounts in `unread` and the `skipped_movements`, whose spending is
+  missing, and `possible_swaps`, which may be no spending at all. `burn_note` has
   all of it in words.
 - **`UNKNOWN` is an answer**, not an error and not zero. Say that the burn is
   unknown and why. Do not work one out from the months.

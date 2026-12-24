@@ -265,7 +265,8 @@ func registerPortfolioTools(s *server.MCPServer, c *backend.Clients) {
 				"included (named by provider only). Answers 'the account is configured and nothing "+
 				"moves': a credential that cannot be built, a provider with no adapter, a duplicate "+
 				"that is never asked, a plan spent or a provider pausing after refusals, a chain of a "+
-				"wallet failing sync after sync, an account the balance sweep stood down. "+
+				"wallet failing sync after sync, a provider whose recent requests keep failing, an account the "+
+				"balance sweep stood down. "+
 				"An ACCOUNT in DISABLED is the owner's own choice, not a fault: it is named but not "+
 				"counted among those that should be working. A PRICE SOURCE in DISABLED is a gap: no "+
 				"enabled account serves it, so what only it prices is unpriced. "+
@@ -308,7 +309,8 @@ func registerSyncAccount(s *server.MCPServer, c *backend.Clients) {
 				"credential go looking for an account opened since the last sync. "+
 				"A wallet sync also continues the wallet's transfer history in the ledger once it was "+
 				"asked for: backfill_ledger=true starts it from the first block on every chain the "+
-				"wallet holds. That full read spends far more provider quota than a balance read, so "+
+				"wallet holds whose history is not read yet. It does NOT read again a chain that was read before, and no "+
+				"tool here does. That full read spends far more provider quota than a balance read, so "+
 				"confirm it with the user first; a long history is finished by the syncs that follow, so a "+
 				"plain sync of such a wallet spends that quota too. Every sync also requests the prices of the assets it "+
 				"found, which spends the quota of the price sources. "+

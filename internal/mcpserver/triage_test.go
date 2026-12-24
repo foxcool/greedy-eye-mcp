@@ -35,8 +35,7 @@ func TestIsQuarantineVerdict(t *testing.T) {
 }
 
 // The plan must describe the direction of the change, not just the new label:
-// entering quarantine removes money from the total, leaving it does not put the
-// same money back.
+// entering quarantine removes money from the total, leaving it puts it back.
 func TestVerdictEffect(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -61,12 +60,16 @@ func TestVerdictEffect(t *testing.T) {
 	}
 }
 
-// Withdrawing a quarantine leaves the already-excluded rows excluded. A caller
-// told only "verdict updated" would report a repair that did not happen.
+// Withdrawing a quarantine puts money back into the totals at once, except the
+// rows a person or a provider excluded. A caller told only "verdict updated"
+// would report neither.
 func TestVerdictCommitNoteWarnsOnWithdrawal(t *testing.T) {
 	note := verdictCommitNote("scam", "legit")
-	if !contains(note, "NOT released") {
-		t.Errorf("withdrawing a quarantine must warn that holdings stay excluded, got: %s", note)
+	if !contains(note, "back in every total") || !contains(note, "a person excluded") {
+		t.Errorf("withdrawing a quarantine must say what returns and what does not, got: %s", note)
+	}
+	if effect := verdictEffect("scam", "legit"); !contains(effect, "return to every total at once") {
+		t.Errorf("the plan must say that the totals change, got: %s", effect)
 	}
 
 	if note := verdictCommitNote("legit", "scam"); !contains(note, "out of every total") {

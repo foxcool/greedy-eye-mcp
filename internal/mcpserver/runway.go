@@ -178,6 +178,11 @@ func runwayNote(resp *apiv1.GetRunwayResponse, currency string) string {
 		parts = append(parts, fmt.Sprintf("It misses what is spent from the %d place(s) in `burn.unread`, so the lengths may be too long.", n))
 	}
 
+	if n := burn.GetSkippedMovements(); n > 0 && burn.GetSource() == apiv1.BurnSource_BURN_SOURCE_OBSERVED {
+		parts = append(parts, fmt.Sprintf("It also misses %s that the ledger could not record, so the lengths may be too long.",
+			plural(int(n), "outgoing movement")))
+	}
+
 	income := fmt.Sprintf("Income: %s %s a month, net", scaledDecimal(resp.GetMonthlyIncomeValue(), vd), currency)
 	if from, to := resp.GetIncomeFrom(), resp.GetIncomeTo(); from.IsValid() && to.IsValid() {
 		income += fmt.Sprintf(", averaged from %s up to %s", from.AsTime().Format(time.DateOnly), to.AsTime().Format(time.DateOnly))
@@ -265,11 +270,16 @@ func (g *reasonGroups) add(reason, name string) {
 func (g reasonGroups) phrase() string {
 	parts := make([]string, 0, len(g))
 	for _, group := range g {
-		names := strings.Join(group.Names, ", ")
-		if more := group.Count - len(group.Names); more > 0 {
-			names += fmt.Sprintf(" and %d more", more)
-		}
-		parts = append(parts, fmt.Sprintf("%s (%s)", names, group.Reason))
+		parts = append(parts, fmt.Sprintf("%s (%s)", group.names(), group.Reason))
 	}
 	return strings.Join(parts, "; ")
+}
+
+// names are the names kept, with how many were not.
+func (g *reasonGroup) names() string {
+	names := strings.Join(g.Names, ", ")
+	if more := g.Count - len(g.Names); more > 0 {
+		names += fmt.Sprintf(" and %d more", more)
+	}
+	return names
 }

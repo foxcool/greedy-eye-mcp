@@ -364,6 +364,64 @@ func TestGetBurn_Par(t *testing.T) {
 	}
 }
 
+// TestPossibleSwaps: money that may be the user's own is in currency units and
+// spoken in both answers; none found is silent, and no search is not "none".
+func TestPossibleSwaps(t *testing.T) {
+	for name, tc := range map[string]struct {
+		swaps  *apiv1.PossibleSwaps
+		want   string
+		silent string
+	}{
+		"found":      {&apiv1.PossibleSwaps{Events: 2, Value: "3000", UnvaluedEvents: 1}, "30 USD of the spending of", "did not look"},
+		"none found": {&apiv1.PossibleSwaps{Value: "0"}, "", "MAY BE"},
+		"no search":  {nil, "did not look for cross-chain swaps", "MAY BE"},
+	} {
+		months := testBurnMonths()
+		months[1].PossibleSwaps, months[1].SkippedMovements = tc.swaps, 3
+		pf := &fakeSpending{
+			report: &apiv1.GetSpendingReportResponse{ValueDecimals: 2, Value: "5000", UnclassifiedValue: "0", PossibleSwaps: tc.swaps},
+			burn: &apiv1.GetBurnResponse{
+				ValueDecimals: 2, Source: apiv1.BurnSource_BURN_SOURCE_OBSERVED, CoveredMonths: 4, Months: months,
+				MonthlyValue: new("10000"), ObservedMonthlyValue: new("10000"), ObservedUnclassifiedShare: new("0"), PossibleSwaps: tc.swaps,
+			},
+		}
+		if tc.swaps.GetEvents() > 0 {
+			pf.burn.ObservedPossibleSwapValue = new("750")
+		}
+		for tool, noteField := range map[string]string{"eye_spending_report": "spending_note", "eye_get_burn": "burn_note"} {
+			text, isErr := callSpending(t, pf, nil, tool, map[string]any{"from": "2026-05-01T00:00:00Z", "to": "2026-06-01T00:00:00Z"})
+			if isErr {
+				t.Fatal(text)
+			}
+			out := decodeObject(t, text)
+			note := out[noteField].(string)
+			if !strings.Contains(note, tc.want) || strings.Contains(note, tc.silent) {
+				t.Errorf("%s, %s: note = %s", name, tool, note)
+			}
+			got, shown := out["possible_swaps"].(map[string]any)
+			if shown != (tc.swaps != nil) {
+				t.Errorf("%s, %s: possible_swaps = %v", name, tool, out["possible_swaps"])
+			}
+			if name != "found" {
+				continue
+			}
+			wantAll(t, note, "MAY BE THE USER'S OWN MONEY (2 outflows)", "still counted", "1 of these have a movement with no price")
+			if got["value_human"] != "30" || got["value"] != nil || got["unvalued_events"] != float64(1) {
+				t.Errorf("%s: possible_swaps = %v", tool, got)
+			}
+			if tool != "eye_get_burn" {
+				continue
+			}
+			wantAll(t, note, "of the last 2 complete months", "7.5 USD a month of the observed average")
+			month := out["months_human"].([]any)[1].(map[string]any)
+			if month["skipped_movements"] != float64(3) || month["possible_swaps"].(map[string]any)["value_human"] != "30" ||
+				out["observed_possible_swap_value_human"] != "7.5" {
+				t.Errorf("burn = %v", out)
+			}
+		}
+	}
+}
+
 // TestAddUnvalued_CutsOnlyUnpriceable: every price gap is listed; of the assets
 // nothing prices only the ten with the most outflows are named.
 func TestAddUnvalued_CutsOnlyUnpriceable(t *testing.T) {

@@ -145,6 +145,9 @@ func planSync(ctx context.Context, c *backend.Clients, in *apiv1.SyncAccountRequ
 	switch {
 	case in.GetBackfillLedger():
 		effect += " The history is read into the ledger as well, from its start, which spends far more quota than the balances."
+		if account.GetType() == wallet {
+			effect += " A chain whose history was read before is not read again: it only goes on from where it stopped."
+		}
 	case account.GetType() == wallet:
 		effect += " If the wallet's transfer history was ever asked for, the sync goes on reading it into the ledger, and an " +
 			"unfinished one can spend far more quota than the balances. This plan cannot tell whether it was."
