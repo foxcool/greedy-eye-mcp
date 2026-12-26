@@ -2,6 +2,12 @@
 
 # greedy-eye-mcp
 
+> **This repository is archived.** The MCP server is now part of the backend:
+> run `eyectl mcp` from the [releases of greedy-eye](https://github.com/foxcool/greedy-eye/releases),
+> v0.38.0 or later. In a client's configuration set the command to `eyectl` with
+> the argument `mcp`; the environment variables stay. See
+> [docs/eyectl.md](https://github.com/foxcool/greedy-eye/blob/main/docs/eyectl.md).
+
 An [MCP](https://modelcontextprotocol.io) server that exposes the greedy-eye
 backend to MCP clients (Claude and others) over **stdio**. The client launches
 the binary directly and talks to it over stdin/stdout. Each tool is a thin, typed
